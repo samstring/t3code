@@ -150,7 +150,10 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.resolve.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.resolve.outputs.relay_url }}
       label: macOS arm64
-      runner: macos-26
+      # GitHub's arm64 runners are capacity constrained. Cross-compile the
+      # arm64 artifact on an Intel mac; CLI archive and launch checks stay off,
+      # so nothing needs to execute the arm64 output on the build host.
+      runner: macos-26-intel
       platform: mac
       target: dmg
       arch: arm64
@@ -158,7 +161,7 @@ jobs:
       resource_key: darwin-arm64
       cli_archive: false
       launch_check: false
-      save_pnpm_store: false
+      save_pnpm_store: true
 
   release:
     name: Publish custom GitHub Release
