@@ -1,0 +1,202 @@
+name: Custom desktop artifact
+
+# Builds unsigned personal desktop installers and uploads them as workflow
+# artifacts. It intentionally does not publish a GitHub Release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Custom semver (for example 0.1.16-custom.1)"
+        required: true
+        type: string
+      ref:
+        description: "Git ref to build"
+        required: false
+        default: custom
+        type: string
+  push:
+    tags:
+      - "v*-custom.*"
+
+permissions:
+  actions: read
+  contents: read
+  id-token: none
+
+concurrency:
+  group: custom-desktop-artifact-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve custom build inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.inputs.outputs.version }}
+      ref: ${{ steps.inputs.outputs.ref }}
+      clerk_publishable_key: ${{ steps.config.outputs.clerk_publishable_key }}
+      clerk_jwt_template: ${{ steps.config.outputs.clerk_jwt_template }}
+      clerk_cli_oauth_client_id: ${{ steps.config.outputs.clerk_cli_oauth_client_id }}
+      relay_url: ${{ steps.config.outputs.relay_url }}
+    steps:
+      - name: Resolve inputs
+        id: inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            version="${tag#v}"
+            ref="$GITHUB_SHA"
+          else
+            version="${{ inputs.version }}"
+            ref="${{ inputs.ref || github.sha }}"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]+$ ]]; then
+            echo "::error::Custom version '$version' must look like 0.1.16-custom.1"
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "ref=$ref"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout public client configuration
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ steps.inputs.outputs.ref }}
+          sparse-checkout: .env.example
+          sparse-checkout-cone-mode: false
+
+      - name: Read public T3 Connect configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          value() {
+            sed -n "s/^$1=//p" .env.example | head -1
+          }
+          {
+            echo "clerk_publishable_key=$(value T3CODE_CLERK_PUBLISHABLE_KEY)"
+            echo "clerk_jwt_template=$(value T3CODE_CLERK_JWT_TEMPLATE)"
+            echo "clerk_cli_oauth_client_id=$(value T3CODE_CLERK_CLI_OAUTH_CLIENT_ID)"
+            echo "relay_url=$(value T3CODE_RELAY_URL)"
+          } >> "$GITHUB_OUTPUT"
+        working-directory: ${{ github.workspace }}
+        id: config
+
+  build_bundle:
+    name: Build JS bundle
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      T3CODE_CLERK_PUBLISHABLE_KEY: ${{ needs.resolve.outputs.clerk_publishable_key }}
+      T3CODE_CLERK_JWT_TEMPLATE: ${{ needs.resolve.outputs.clerk_jwt_template }}
+      T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ needs.resolve.outputs.clerk_cli_oauth_client_id }}
+      T3CODE_RELAY_URL: ${{ needs.resolve.outputs.relay_url }}
+      T3CODE_TELEMETRY_CHANNEL: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+
+      - name: Align package versions to custom version
+        run: node scripts/update-release-package-versions.ts "${{ needs.resolve.outputs.version }}"
+
+      - name: Build JS bundle
+        run: vp run build:desktop:bundle
+
+      - name: Stage web asset manifest
+        shell: bash
+        run: |
+          manifest=apps/server/dist/client/.vite/manifest.json
+          if [[ -f "$manifest" ]]; then
+            cp "$manifest" apps/server/dist/client/vite-manifest.release.json
+          fi
+
+      - name: Upload JS bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: js-bundle
+          path: |
+            apps/server/dist
+            apps/desktop/dist-electron
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop_mac_arm64:
+    name: Desktop macOS arm64
+    needs: [resolve, build_bundle]
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      version: ${{ needs.resolve.outputs.version }}
+      ref: ${{ needs.resolve.outputs.ref }}
+      release_channel: stable
+      relay_client_tracing: false
+      clerk_publishable_key: ${{ needs.resolve.outputs.clerk_publishable_key }}
+      clerk_jwt_template: ${{ needs.resolve.outputs.clerk_jwt_template }}
+      clerk_cli_oauth_client_id: ${{ needs.resolve.outputs.clerk_cli_oauth_client_id }}
+      relay_url: ${{ needs.resolve.outputs.relay_url }}
+      label: macOS arm64
+      runner: macos-15
+      platform: mac
+      target: dmg
+      arch: arm64
+      rust_target: aarch64-apple-darwin
+      resource_key: darwin-arm64
+      cli_archive: false
+      launch_check: false
+      save_pnpm_store: false
+
+  desktop_mac_x64:
+    name: Desktop macOS x64
+    needs: [resolve, build_bundle]
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      version: ${{ needs.resolve.outputs.version }}
+      ref: ${{ needs.resolve.outputs.ref }}
+      release_channel: stable
+      relay_client_tracing: false
+      clerk_publishable_key: ${{ needs.resolve.outputs.clerk_publishable_key }}
+      clerk_jwt_template: ${{ needs.resolve.outputs.clerk_jwt_template }}
+      clerk_cli_oauth_client_id: ${{ needs.resolve.outputs.clerk_cli_oauth_client_id }}
+      relay_url: ${{ needs.resolve.outputs.relay_url }}
+      label: macOS x64
+      runner: macos-15
+      platform: mac
+      target: dmg
+      arch: x64
+      rust_target: x86_64-apple-darwin
+      resource_key: darwin-x64
+      cli_archive: false
+      launch_check: false
+      save_pnpm_store: true
+
+  summary:
+    name: Summarize artifact download
+    needs: [resolve, desktop_mac_arm64, desktop_mac_x64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Write summary
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Custom desktop artifacts
+
+          Version: \`${{ needs.resolve.outputs.version }}\`
+
+          Download the workflow artifacts named \`desktop-mac-arm64\` or \`desktop-mac-x64\` from this run. These installers are unsigned personal builds and are not published as a GitHub Release.
+          EOF
