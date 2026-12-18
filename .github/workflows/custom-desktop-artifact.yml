@@ -213,8 +213,16 @@ jobs:
           merge-multiple: true
           path: release-assets
 
-      - name: Merge desktop updater manifests
-        run: node scripts/merge-release-update-manifests.ts release-assets
+      - name: Merge macOS updater manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/merge-update-manifests.ts \
+            --platform mac \
+            release-assets/latest-mac.yml \
+            release-assets/latest-mac-x64.yml \
+            release-assets/latest-mac.yml
+          rm release-assets/latest-mac-x64.yml
 
       - name: Write installer checksums
         shell: bash
