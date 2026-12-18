@@ -61,6 +61,10 @@ const layerTest = Layer.mergeAll(
 
 const ROOT = "claude-session";
 const END_TURN = { stopReason: "end_turn" as const };
+const promptText = (payload: Omit<EffectAcpSchema.PromptRequest, "sessionId"> | undefined) =>
+  (payload?.prompt ?? [])
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n");
 const CLAUDE_V2_INIT = defaultAcpInitializeResult({
   protocolVersion: 2,
   agentInfo: { name: "@agentclientprotocol/claude-agent-acp", version: "0.90.0" },
@@ -957,6 +961,48 @@ describe("AcpRegistryAdapter", () => {
         ...copilot,
         supportsSteeringByInterruptRestart: true,
       });
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  // regression: #42647 Devin accepts a concurrent prompt steer; cancelling restarts its tools
+  it.effect("steers an active Devin turn with a concurrent prompt, not a cancel", () =>
+    Effect.gen(function* () {
+      const firstStarted = yield* Deferred.make<void>();
+      const firstGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
+      const steerStarted = yield* Deferred.make<void>();
+      let promptCalls = 0;
+      const reg = yield* openRegistryHarness({
+        settings: "devin",
+        runtime: {
+          initializeResult: defaultAcpInitializeResult({
+            protocolVersion: 1,
+            agentCapabilities: {},
+          }),
+          onPrompt: Effect.fn("devinSteer.onPrompt")(function* () {
+            promptCalls += 1;
+            if (promptCalls === 1) {
+              yield* Deferred.succeed(firstStarted, undefined);
+              return yield* Deferred.await(firstGate);
+            }
+            yield* Deferred.succeed(steerStarted, undefined);
+            yield* Deferred.succeed(firstGate, END_TURN);
+            return END_TURN;
+          }),
+        },
+      });
+      assert.isTrue(reg.harness.session.providerSession.capabilities.turns.supportsActiveSteering);
+      const turn = yield* reg.thread.startTurn("Start");
+      yield* Deferred.await(firstStarted);
+
+      yield* turn.steer("Steer in place");
+      yield* Deferred.await(steerStarted);
+
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      const prompts = reg.controller().prompts().map(promptText);
+      assert.lengthOf(prompts, 2);
+      assert.include(prompts[0], "<user_request>\nStart\n</user_request>");
+      assert.equal(prompts[1], "Steer in place");
+      assert.equal(reg.controller().cancels(), 0);
     }).pipe(Effect.provide(layerTest)),
   );
 
