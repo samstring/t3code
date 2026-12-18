@@ -98,7 +98,7 @@ function readVarint(bytes: Uint8Array, offset: number): readonly [number, number
   let value = 0;
   let shift = 0;
   let cursor = offset;
-  while (cursor < bytes.length && shift <= 35) {
+  while (cursor < bytes.length && shift <= 63) {
     const byte = bytes[cursor]!;
     cursor += 1;
     value += (byte & 0x7f) * 2 ** shift;
@@ -175,13 +175,21 @@ export function decodeDevinGetUserStatusResponse(bytes: Uint8Array): DevinQuotaS
   // PlanStatus stores daily/weekly remaining percentages at fields 14/15 and reset times at 17/18.
   const planStatus = messageField(userStatus, 13);
   if (!planStatus) return undefined;
-  const dailyRemainingPercent = numericField(planStatus, 14);
-  const weeklyRemainingPercent = numericField(planStatus, 15);
-  if (dailyRemainingPercent === undefined || weeklyRemainingPercent === undefined) {
-    return undefined;
-  }
+  // Proto3 omits zero-valued fields, so an exhausted window reports no percent field at all.
+  const dailyRemaining = numericField(planStatus, 14);
+  const weeklyRemaining = numericField(planStatus, 15);
   const dailyResetAtUnix = numericField(planStatus, 17);
   const weeklyResetAtUnix = numericField(planStatus, 18);
+  if (
+    dailyRemaining === undefined &&
+    weeklyRemaining === undefined &&
+    dailyResetAtUnix === undefined &&
+    weeklyResetAtUnix === undefined
+  ) {
+    return undefined;
+  }
+  const dailyRemainingPercent = dailyRemaining ?? 0;
+  const weeklyRemainingPercent = weeklyRemaining ?? 0;
   return {
     dailyRemainingPercent,
     weeklyRemainingPercent,

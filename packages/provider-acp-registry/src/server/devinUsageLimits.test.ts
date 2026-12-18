@@ -48,6 +48,10 @@ function text(value: string): Uint8Array {
   return new TextEncoder().encode(value);
 }
 
+function rawVarintField(number: number, bytes: ReadonlyArray<number>): Uint8Array {
+  return concat([varint(number << 3), Uint8Array.from(bytes)]);
+}
+
 describe("devinUsageLimits", () => {
   it("parses the CLI credentials file", () => {
     expect(
@@ -105,5 +109,43 @@ windsurf_api_key = 'devin-session-token$secret'
         windowDurationMins: 10080,
       },
     ]);
+  });
+
+  it("treats omitted zero-valued quota fields as fully used", () => {
+    const planStatus = concat([
+      field(14, 0, 47),
+      field(17, 0, 1_797_667_200),
+      field(18, 0, 1_797_753_600),
+    ]);
+    const response = field(1, 2, field(13, 2, planStatus));
+
+    expect(decodeDevinGetUserStatusResponse(response)).toEqual({
+      dailyRemainingPercent: 47,
+      weeklyRemainingPercent: 0,
+      dailyResetAtUnix: 1_797_667_200,
+      weeklyResetAtUnix: 1_797_753_600,
+    });
+  });
+
+  it("rejects a plan status without any quota fields", () => {
+    const response = field(1, 2, field(13, 2, field(1, 0, 16)));
+    expect(decodeDevinGetUserStatusResponse(response)).toBeUndefined();
+  });
+
+  it("skips oversized varint fields before reading quota resets", () => {
+    const planStatus = concat([
+      field(14, 0, 47),
+      rawVarintField(16, [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]),
+      field(17, 0, 1_797_667_200),
+      field(18, 0, 1_797_753_600),
+    ]);
+    const response = field(1, 2, field(13, 2, planStatus));
+
+    expect(decodeDevinGetUserStatusResponse(response)).toEqual({
+      dailyRemainingPercent: 47,
+      weeklyRemainingPercent: 0,
+      dailyResetAtUnix: 1_797_667_200,
+      weeklyResetAtUnix: 1_797_753_600,
+    });
   });
 });
