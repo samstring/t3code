@@ -72,4 +72,21 @@ describe("DesktopEnvironment", () => {
       assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
     }),
   );
+
+  it.effect("uses distinct branding and state for custom builds", () =>
+    Effect.gen(function* () {
+      const custom = yield* makeEnvironment({
+        appVersion: "0.1.16-custom.1",
+        isPackaged: true,
+      });
+
+      assert.deepEqual(custom.branding, {
+        baseName: "Sam Code",
+        stageLabel: "Beta",
+        displayName: "Sam Code (Beta)",
+      });
+      assert.equal(custom.appUserModelId, "com.samstring.samcode");
+      assert.equal(custom.stateDir, "/Users/alice/.t3/userdata-custom");
+    }),
+  );
 });

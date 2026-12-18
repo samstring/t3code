@@ -25,8 +25,10 @@ export function resolveDesktopStateDir(input: {
   readonly isDevelopment: boolean;
   readonly joinPath: JoinPath;
   readonly t3Home: Option.Option<string>;
+  readonly isCustom?: boolean;
 }): string {
   const useDevSubdir =
     input.isDevelopment && Option.isNone(normalizeConfiguredBaseDir(input.t3Home));
-  return input.joinPath(input.baseDir, useDevSubdir ? "dev" : "userdata");
+  const subdir = useDevSubdir ? "dev" : input.isCustom ? "userdata-custom" : "userdata";
+  return input.joinPath(input.baseDir, subdir);
 }

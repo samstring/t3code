@@ -15,6 +15,16 @@ export const BRAND_ASSET_PATHS = {
   productionWebIcon192Png: "assets/prod/t3-black-web-icon-192x192.png",
   productionWebIcon512Png: "assets/prod/t3-black-web-icon-512x512.png",
 
+  customMacIconPng: "assets/custom/samcode-macos-1024.png",
+  customLinuxIconPng: "assets/custom/samcode-universal-1024.png",
+  customWindowsIconIco: "assets/custom/samcode-windows.ico",
+  customWebFaviconIco: "assets/custom/samcode-web-favicon.ico",
+  customWebFavicon16Png: "assets/custom/samcode-web-favicon-16x16.png",
+  customWebFavicon32Png: "assets/custom/samcode-web-favicon-32x32.png",
+  customWebAppleTouchIconPng: "assets/custom/samcode-web-apple-touch-180.png",
+  customWebIcon192Png: "assets/custom/samcode-web-icon-192x192.png",
+  customWebIcon512Png: "assets/custom/samcode-web-icon-512x512.png",
+
   nightlyIconComposerProject: "assets/nightly/app-icon.icon",
   nightlyIosIconPng: "assets/nightly/nightly-ios-1024.png",
   nightlyMacIconPng: "assets/nightly/nightly-macos-1024.png",
@@ -37,7 +47,7 @@ export const BRAND_ASSET_PATHS = {
   developmentWebIcon512Png: "assets/dev/blueprint-web-icon-512x512.png",
 } as const;
 
-export type WebAssetBrand = "development" | "nightly" | "production";
+export type WebAssetBrand = "development" | "nightly" | "production" | "custom";
 
 export const WEB_ASSET_CHANNELS = ["latest", "nightly"] as const;
 
@@ -85,6 +95,14 @@ const WEB_ICON_SOURCE_PATHS_BY_BRAND = {
     appleTouchIconPng: BRAND_ASSET_PATHS.productionWebAppleTouchIconPng,
     icon192Png: BRAND_ASSET_PATHS.productionWebIcon192Png,
     icon512Png: BRAND_ASSET_PATHS.productionWebIcon512Png,
+  },
+  custom: {
+    faviconIco: BRAND_ASSET_PATHS.customWebFaviconIco,
+    favicon16Png: BRAND_ASSET_PATHS.customWebFavicon16Png,
+    favicon32Png: BRAND_ASSET_PATHS.customWebFavicon32Png,
+    appleTouchIconPng: BRAND_ASSET_PATHS.customWebAppleTouchIconPng,
+    icon192Png: BRAND_ASSET_PATHS.customWebIcon192Png,
+    icon512Png: BRAND_ASSET_PATHS.customWebIcon512Png,
   },
 } as const satisfies Record<WebAssetBrand, Record<keyof typeof WEB_ICON_TARGET_FILENAMES, string>>;
 

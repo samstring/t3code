@@ -24,6 +24,9 @@ import {
   DESKTOP_FILE_EXCLUSIONS,
   packWindowsServerAsar,
   renderMacPasskeyEntitlements,
+  resolveDesktopBuildIconAssets,
+  resolveDesktopProductName,
+  resolveDesktopWebAssetBrand,
   resolveMacFileExclusions,
   resolveMacWebAuthnEntitlements,
   resolveMacPasskeySigningConfiguration,
@@ -358,6 +361,35 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       Effect.provide(
         ConfigProvider.layer(
           ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "pingdotgg/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("uses distinct branding and bundle identity for custom builds", () =>
+    Effect.gen(function* () {
+      const version = "0.1.16-custom.1";
+      const config = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        version,
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      const icons = resolveDesktopBuildIconAssets(version);
+
+      assert.equal(resolveDesktopProductName(version), "Sam Code");
+      assert.equal(resolveDesktopWebAssetBrand(version), "custom");
+      assert.equal(config.appId, "com.samstring.samcode");
+      assert.equal(config.productName, "Sam Code");
+      assert.equal(config.artifactName, "Sam-Code-${version}-${arch}.${ext}");
+      assert.equal(icons.macIconPng, "assets/custom/samcode-macos-1024.png");
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "samstring/t3code" } }),
         ),
       ),
     ),

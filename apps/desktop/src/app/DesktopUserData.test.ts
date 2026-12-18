@@ -21,6 +21,7 @@ it.effect.each(["t3code", "T3 Code (Alpha)"])(
       yield* fs.writeFileString(path.join(source, "Local State"), state);
       yield* fs.writeFileString(path.join(source, "IndexedDB", "LOCK"), "V1 owns this database");
       yield* resolveUserDataPath({
+        appVersion: "0.1.16",
         appDataDirectory: directory,
         isDevelopment: false,
         platform: "win32",
@@ -30,6 +31,7 @@ it.effect.each(["t3code", "T3 Code (Alpha)"])(
       assert.isFalse(yield* fs.exists(path.join(destination, "IndexedDB")));
       yield* fs.writeFileString(path.join(destination, "Local State"), "existing V2 state");
       yield* resolveUserDataPath({
+        appVersion: "0.1.16",
         appDataDirectory: directory,
         isDevelopment: false,
         platform: "win32",
@@ -39,6 +41,30 @@ it.effect.each(["t3code", "T3 Code (Alpha)"])(
         "existing V2 state",
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("keeps custom builds in their own application profile", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "samcode-profile-" });
+
+    const customPath = yield* resolveUserDataPath({
+      appVersion: "0.1.16-custom.1",
+      appDataDirectory: directory,
+      isDevelopment: false,
+      platform: "darwin",
+    });
+    const releasePath = yield* resolveUserDataPath({
+      appVersion: "0.1.16",
+      appDataDirectory: directory,
+      isDevelopment: false,
+      platform: "darwin",
+    });
+
+    assert.equal(customPath, path.join(directory, "samcode-v1"));
+    assert.equal(releasePath, path.join(directory, "t3code-v2"));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 const gpuCacheDirectories = [
