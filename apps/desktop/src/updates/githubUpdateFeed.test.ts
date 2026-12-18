@@ -30,15 +30,26 @@ const offeredRelease = async (
   pointerTag: string | undefined,
   listedTag?: string | Error,
   manifestError?: Error,
+  updater: {
+    readonly channel: string | null;
+    readonly currentVersion: string;
+    readonly manifestFile: string;
+  } = {
+    channel: "nightly",
+    currentVersion: "0.1.10-nightly.20261112.4580",
+    manifestFile: "nightly.yml",
+  },
 ) => {
   let apiScans = 0;
   const request = async ({ path = "" }: { readonly path?: string | null }) => {
     if (path === `${REPO}/releases.atom`) return atomFeed(feedTags);
-    if (path === `${REPO}/releases/download/update-feed/nightly.json`) {
+    if (/\/releases\/download\/update-feed\/[^/]+\.json$/.test(path ?? "")) {
       if (pointerTag === undefined) throw new Error("404");
       return JSON.stringify({ tag_name: pointerTag, name: pointerTag, body: "pointer notes" });
     }
-    const manifest = /\/releases\/download\/v([^/]+)\/nightly\.yml$/.exec(path ?? "");
+    const download = /\/releases\/download\/v([^/]+)\//.exec(path ?? "");
+    const manifest =
+      download && (path ?? "").endsWith(`/${updater.manifestFile}`) ? download : null;
     if (manifest && manifestError) throw manifestError;
     if (manifest) return `version: ${manifest[1]}\npath: T3-Code.exe\nsha512: abc\n`;
     apiScans += 1;
@@ -50,8 +61,8 @@ const offeredRelease = async (
     // Only the four fields the provider reads; a real AppUpdater needs Electron.
     {
       allowPrerelease: true,
-      channel: "nightly",
-      currentVersion: semver.parse("0.1.10-nightly.20261112.4580"),
+      channel: updater.channel,
+      currentVersion: semver.parse(updater.currentVersion),
       fullChangelog: true,
     } as ProviderArgs[1],
     {
@@ -94,6 +105,20 @@ describe("GitHubProvider nightly lookup", () => {
     expect(await offeredRelease([nightly(4606)], pointerTag)).toEqual({
       tag: nightly(4606),
       releaseNotes: [{ version: nightly(4606).slice(1), note: `${nightly(4606)} feed notes` }],
+      apiScans: 0,
+    });
+  });
+
+  it("matches custom prerelease tags on the custom update channel", async () => {
+    expect(
+      await offeredRelease(["v0.1.16-custom.3"], undefined, undefined, undefined, {
+        channel: "custom",
+        currentVersion: "0.1.16-custom.2",
+        manifestFile: "custom.yml",
+      }),
+    ).toEqual({
+      tag: "v0.1.16-custom.3",
+      releaseNotes: [{ version: "0.1.16-custom.3", note: "v0.1.16-custom.3 feed notes" }],
       apiScans: 0,
     });
   });

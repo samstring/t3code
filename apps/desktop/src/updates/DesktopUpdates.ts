@@ -591,10 +591,9 @@ export const make = Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan({ channel });
     const isCustomBuild = isCustomDesktopVersion(environment.appVersion);
     const allowsPrerelease = channel === "nightly" || isCustomBuild;
-    // Custom builds carry a custom prerelease component. Leaving the updater
-    // channel unset lets electron-updater match that component while still
-    // reading the latest-mac.yml feed generated at build time.
-    yield* electronUpdater.setChannel(isCustomBuild ? null : channel);
+    // Custom builds publish their own updater channel so electron-updater
+    // selects matching custom prerelease tags and reads custom-mac.yml directly.
+    yield* electronUpdater.setChannel(isCustomBuild ? "custom" : channel);
     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
     // An older build can lack migrations this one ran. Only a guarded track switch's own check
     // may offer one.
@@ -602,7 +601,7 @@ export const make = Effect.gen(function* () {
     yield* electronUpdater.setFullChangelog(allowsPrerelease);
     yield* logUpdaterInfo("using update channel", {
       channel,
-      updaterChannel: isCustomBuild ? null : channel,
+      updaterChannel: isCustomBuild ? "custom" : channel,
       allowPrerelease: allowsPrerelease,
       fullChangelog: allowsPrerelease,
     });

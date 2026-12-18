@@ -385,6 +385,15 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       assert.equal(config.appId, "com.samstring.samcode");
       assert.equal(config.productName, "Sam Code");
       assert.equal(config.artifactName, "Sam-Code-${version}-${arch}.${ext}");
+      assert.deepEqual(config.publish, [
+        {
+          provider: "github",
+          owner: "samstring",
+          repo: "t3code",
+          releaseType: "release",
+          channel: "custom",
+        },
+      ]);
       assert.equal(icons.macIconPng, "assets/custom/samcode-macos-1024.png");
     }).pipe(
       Effect.provide(

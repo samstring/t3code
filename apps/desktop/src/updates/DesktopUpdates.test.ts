@@ -68,7 +68,7 @@ describe("DesktopUpdates", () => {
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
 
-        assert.deepEqual(harness.updaterChannels(), [null]);
+        assert.deepEqual(harness.updaterChannels(), ["custom"]);
         assert.deepEqual(harness.allowPrereleaseValues(), [true]);
       }),
     ).pipe(Effect.provide(harness.layer));

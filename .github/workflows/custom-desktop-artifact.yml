@@ -150,7 +150,7 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.resolve.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.resolve.outputs.relay_url }}
       label: macOS arm64
-      runner: macos-15
+      runner: macos-26
       platform: mac
       target: dmg
       arch: arm64
@@ -160,33 +160,9 @@ jobs:
       launch_check: false
       save_pnpm_store: false
 
-  desktop_mac_x64:
-    name: Desktop macOS x64
-    needs: [resolve, build_bundle]
-    uses: ./.github/workflows/release-desktop.yml
-    with:
-      version: ${{ needs.resolve.outputs.version }}
-      ref: ${{ needs.resolve.outputs.ref }}
-      release_channel: stable
-      relay_client_tracing: false
-      clerk_publishable_key: ${{ needs.resolve.outputs.clerk_publishable_key }}
-      clerk_jwt_template: ${{ needs.resolve.outputs.clerk_jwt_template }}
-      clerk_cli_oauth_client_id: ${{ needs.resolve.outputs.clerk_cli_oauth_client_id }}
-      relay_url: ${{ needs.resolve.outputs.relay_url }}
-      label: macOS x64
-      runner: macos-15
-      platform: mac
-      target: dmg
-      arch: x64
-      rust_target: x86_64-apple-darwin
-      resource_key: darwin-x64
-      cli_archive: false
-      launch_check: false
-      save_pnpm_store: true
-
   release:
     name: Publish custom GitHub Release
-    needs: [resolve, desktop_mac_arm64, desktop_mac_x64]
+    needs: [resolve, desktop_mac_arm64]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -213,16 +189,9 @@ jobs:
           merge-multiple: true
           path: release-assets
 
-      - name: Merge macOS updater manifests
+      - name: Validate macOS updater manifest
         shell: bash
-        run: |
-          set -euo pipefail
-          node scripts/merge-update-manifests.ts \
-            --platform mac \
-            release-assets/latest-mac.yml \
-            release-assets/latest-mac-x64.yml \
-            release-assets/latest-mac.yml
-          rm release-assets/latest-mac-x64.yml
+        run: test -f release-assets/custom-mac.yml
 
       - name: Write installer checksums
         shell: bash
@@ -247,7 +216,7 @@ jobs:
             echo 'release-assets/*.dmg'
             echo 'release-assets/*.zip'
             echo 'release-assets/*.blockmap'
-            echo 'release-assets/latest-mac.yml'
+            echo 'release-assets/custom-mac.yml'
             echo 'release-assets/SHA256SUMS'
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
