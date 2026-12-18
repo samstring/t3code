@@ -61,6 +61,7 @@ import {
   reduceDesktopUpdateStateOnUpdateAvailable,
   resolveNotAppliedInstallVersion,
 } from "./updateMachine.ts";
+import { isCustomDesktopVersion } from "./updateChannels.ts";
 
 const CHANNEL_CHANGE_RETRY_DELAY = Duration.seconds(1);
 const CHANNEL_CHANGE_RETRIES = 30;
@@ -588,8 +589,12 @@ export const make = Effect.gen(function* () {
     channel: DesktopUpdateChannel,
   ) {
     yield* Effect.annotateCurrentSpan({ channel });
-    const allowsPrerelease = channel === "nightly";
-    yield* electronUpdater.setChannel(channel);
+    const isCustomBuild = isCustomDesktopVersion(environment.appVersion);
+    const allowsPrerelease = channel === "nightly" || isCustomBuild;
+    // Custom builds carry a custom prerelease component. Leaving the updater
+    // channel unset lets electron-updater match that component while still
+    // reading the latest-mac.yml feed generated at build time.
+    yield* electronUpdater.setChannel(isCustomBuild ? null : channel);
     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
     // An older build can lack migrations this one ran. Only a guarded track switch's own check
     // may offer one.
@@ -597,6 +602,7 @@ export const make = Effect.gen(function* () {
     yield* electronUpdater.setFullChangelog(allowsPrerelease);
     yield* logUpdaterInfo("using update channel", {
       channel,
+      updaterChannel: isCustomBuild ? null : channel,
       allowPrerelease: allowsPrerelease,
       fullChangelog: allowsPrerelease,
     });

@@ -60,6 +60,20 @@ describe("DesktopUpdates", () => {
     }),
   );
 
+  it.effect("lets custom builds discover custom prerelease releases", () => {
+    const harness = makeHarness({ appVersion: "0.1.16-custom.2" });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+
+        assert.deepEqual(harness.updaterChannels(), [null]);
+        assert.deepEqual(harness.allowPrereleaseValues(), [true]);
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect("re-checks an offered update without announcing it again", () => {
     const harness = makeHarness();
 
