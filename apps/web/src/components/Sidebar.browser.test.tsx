@@ -1448,5 +1448,20 @@ describe("sidebar thread group collapse", () => {
     expect(row("same-two")).toBeNull();
     expect(row("cross-alpha")).not.toBeNull();
     expect(row("cross-beta")).not.toBeNull();
+
+    const alphaFolder = [
+      ...screen.container.querySelectorAll<HTMLButtonElement>("[data-project-folder]"),
+    ].find((button) => button.textContent?.includes("alpha"))!;
+    await userEvent.click(alphaFolder);
+
+    await vi.waitFor(() => {
+      expect(
+        screen.container.querySelector('button[data-sidebar-row="group:active:same-folder-group"]'),
+      ).toBeNull();
+      expect(row("same-one")).toBeNull();
+      expect(row("same-two")).toBeNull();
+      expect(row("cross-alpha")).toBeNull();
+      expect(row("cross-beta")).not.toBeNull();
+    });
   });
 });

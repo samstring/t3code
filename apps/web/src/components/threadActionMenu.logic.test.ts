@@ -85,6 +85,18 @@ describe("buildThreadActionMenuItems", () => {
 });
 
 describe("buildSidebarThreadMenuItems", () => {
+  it("offers a same-group thread only for grouped threads", () => {
+    const idsOf = (grouped: boolean) =>
+      buildSidebarThreadMenuItems({
+        ...baseState,
+        grouped,
+        confirmsDelete: true,
+      }).flatMap((item) => [item.id, ...(item.children ?? []).map((child) => child.id)]);
+
+    expect(idsOf(true)).toContain("new-thread-in-group");
+    expect(idsOf(false)).not.toContain("new-thread-in-group");
+  });
+
   it("keeps guest sharing, copying and triage open to read-only clients", () => {
     const items = buildSidebarThreadMenuItems({
       ...baseState,

@@ -636,9 +636,16 @@ function useSidebarThreads(input: {
             }
             return threadShellKey(thread) === routeRowThreadKey ? [thread] : [];
           });
-          // A closed folder previews nothing; either way the open thread stays listed.
-          const previewCount = collapsed ? 0 : PROJECT_FOLDER_PREVIEW_COUNT;
-          const tail = rowFolderThreads.slice(previewCount);
+          if (collapsed) {
+            return {
+              group: folder.group,
+              collapsed,
+              threads: EMPTY_THREADS,
+              hiddenThreads: rowFolderThreads,
+              canShowLess: false,
+            };
+          }
+          const tail = rowFolderThreads.slice(PROJECT_FOLDER_PREVIEW_COUNT);
           const hidden = tail.filter((thread) => threadShellKey(thread) !== routeRowThreadKey);
           const listsAll = showAll || hidden.length === 0;
           return {
@@ -647,7 +654,7 @@ function useSidebarThreads(input: {
             threads: listsAll
               ? rowFolderThreads
               : [
-                  ...rowFolderThreads.slice(0, previewCount),
+                  ...rowFolderThreads.slice(0, PROJECT_FOLDER_PREVIEW_COUNT),
                   ...routeThreadOnly(tail, routeRowThreadKey),
                 ],
             hiddenThreads: listsAll ? EMPTY_THREADS : hidden,
@@ -3277,6 +3284,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "new-thread-in-group":
+            if (thread.group) {
+              void handleNewThread(scopeProjectRef(thread.environmentId, thread.projectId), {
+                group: thread.group,
+              });
+            }
+            return;
           case "group":
             openThreadGroupDialog({ kind: "add", threads: [thread] });
             return;
