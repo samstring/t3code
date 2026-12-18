@@ -1364,4 +1364,89 @@ describe("sidebar thread group collapse", () => {
     await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "true");
     expect(heading("active").getAttribute("aria-expanded")).toBe("true");
   });
+
+  it("collapses a same-folder group in boring mode and leaves cross-folder groups flat", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    const previousCollapsed = window.localStorage.getItem("t3code:sidebar:collapsed-groups");
+    stack.defer(() => {
+      __setClientSettingsForTests(previousSettings);
+      if (previousCollapsed === null)
+        window.localStorage.removeItem("t3code:sidebar:collapsed-groups");
+      else window.localStorage.setItem("t3code:sidebar:collapsed-groups", previousCollapsed);
+    });
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    window.localStorage.removeItem("t3code:sidebar:collapsed-groups");
+
+    const alpha = project("alpha");
+    const beta = project("beta");
+    const sameGroup = { id: "same-folder-group", name: "Same Folder" };
+    const crossGroup = { id: "cross-folder-group", name: "Cross Folder" };
+    const thread = (
+      proj: Project,
+      id: string,
+      group: { readonly id: string; readonly name: string } | null,
+    ) =>
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make(id),
+        projectId: proj.id,
+        title: id,
+        group,
+      });
+    const threads = [
+      thread(alpha, "same-one", sameGroup),
+      thread(alpha, "same-two", sameGroup),
+      thread(alpha, "cross-alpha", crossGroup),
+      thread(beta, "cross-beta", crossGroup),
+    ];
+    vi.mocked(useProjects).mockReturnValue([alpha, beta]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [alpha.environmentId, { environment: { environmentId: alpha.environmentId } } as never],
+      ]),
+    );
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: alpha.environmentId, projectId: alpha.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+
+    const sameHeading = screen.container.querySelector<HTMLButtonElement>(
+      'button[data-sidebar-row="group:active:same-folder-group"]',
+    )!;
+    await expect.element(sameHeading).toBeInTheDocument();
+    expect(sameHeading.dataset.sidebarParent).toMatch(/^folder:/);
+    expect(
+      screen.container.querySelector('button[data-sidebar-row="group:active:cross-folder-group"]'),
+    ).toBeNull();
+    const row = (id: string) =>
+      screen.container.querySelector<HTMLElement>(`[data-thread-item$=":${id}"]`);
+    expect(row("same-one")).not.toBeNull();
+    expect(row("same-two")).not.toBeNull();
+    expect(row("cross-alpha")).not.toBeNull();
+    expect(row("cross-beta")).not.toBeNull();
+
+    await userEvent.click(sameHeading);
+
+    await expect.element(sameHeading).toHaveAttribute("aria-expanded", "false");
+    expect(row("same-one")).toBeNull();
+    expect(row("same-two")).toBeNull();
+    expect(row("cross-alpha")).not.toBeNull();
+    expect(row("cross-beta")).not.toBeNull();
+  });
 });
