@@ -70,7 +70,9 @@ import * as DesktopLegacyLocalStorage from "./app/DesktopLegacyLocalStorage.ts";
 import * as DesktopTelemetryPublisher from "./telemetry/DesktopTelemetryPublisher.ts";
 import * as DesktopRendererHistory from "./telemetry/DesktopRendererHistory.ts";
 import * as DesktopUpdatePolicy from "./updates/DesktopUpdatePolicy.ts";
+import * as CustomSourceUpdater from "./updates/CustomSourceUpdater.ts";
 import * as DesktopUpdates from "./updates/DesktopUpdates.ts";
+import { isCustomDesktopVersion } from "./updates/updateChannels.ts";
 import * as BrowserImport from "./preview/BrowserImport/BrowserImport.ts";
 import * as LinuxBrowserSecret from "./preview/BrowserImport/LinuxBrowserSecret.ts";
 import * as AppleSpeech from "./speech/AppleSpeech.ts";
@@ -132,6 +134,15 @@ const layerDesktopSshEnvironment = Layer.unwrap(
   }),
 );
 
+const layerUpdater = Layer.unwrap(
+  Effect.gen(function* () {
+    const platform = yield* HostProcess.Platform;
+    return platform === "darwin" && isCustomDesktopVersion(Electron.app.getVersion())
+      ? CustomSourceUpdater.layer
+      : ElectronUpdater.layer;
+  }),
+);
+
 const layerElectron = Layer.mergeAll(
   ElectronApp.layer,
   ElectronDialog.layer,
@@ -141,7 +152,7 @@ const layerElectron = Layer.mergeAll(
   ElectronSafeStorage.layer,
   ElectronShell.layer,
   ElectronTheme.layer,
-  ElectronUpdater.layer,
+  layerUpdater,
   ElectronWindow.layer,
   DesktopIpc.layer(Electron.ipcMain).pipe(Layer.provide(ElectronWindow.layer)),
 );
