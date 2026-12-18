@@ -32,6 +32,8 @@ import {
   type SidebarSection,
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
+  placeBoringThreadGroupMembers,
+  resolveBoringThreadGroupFolders,
   threadGroupDestinations,
   withoutRemovedCheckout,
 } from "./Sidebar.logic";
@@ -1067,6 +1069,58 @@ describe("groupSidebarThreadsByProject", () => {
       { projectKey: "t3code", threads: ["a", "b"] },
       { projectKey: "fleet", threads: [] },
     ]);
+  });
+});
+
+describe("boring thread group folders", () => {
+  const folderGroups = [
+    {
+      projectKey: "alpha",
+      memberProjectRefs: [
+        { environmentId: localEnvironmentId, projectId: "alpha" },
+        { environmentId: localEnvironmentId, projectId: "alpha-worktree" },
+      ],
+    },
+    {
+      projectKey: "beta",
+      memberProjectRefs: [{ environmentId: localEnvironmentId, projectId: "beta" }],
+    },
+  ];
+  const thread = (id: string, projectId: string, groupId: string | null) => ({
+    id,
+    environmentId: localEnvironmentId,
+    projectId,
+    group: groupId === null ? null : { id: groupId },
+  });
+
+  it("treats members of one visible folder as collapsible even across grouped checkouts", () => {
+    const threads = [
+      thread("one", "alpha", "group"),
+      thread("two", "alpha-worktree", "group"),
+      thread("other", "beta", null),
+    ];
+
+    expect(resolveBoringThreadGroupFolders({ groups: folderGroups, threads })).toEqual(
+      new Map([["group", "alpha"]]),
+    );
+  });
+
+  it("keeps members adjacent in folder order without moving ungrouped threads", () => {
+    const threads = [
+      thread("one", "alpha", "group"),
+      thread("ungrouped", "alpha", null),
+      thread("two", "alpha-worktree", "group"),
+    ];
+
+    expect(
+      placeBoringThreadGroupMembers(threads, new Set(["group"])).map((entry) => entry.id),
+    ).toEqual(["one", "two", "ungrouped"]);
+  });
+
+  it("leaves a group flat when its active members span visible folders", () => {
+    const threads = [thread("one", "alpha", "group"), thread("two", "beta", "group")];
+
+    expect(resolveBoringThreadGroupFolders({ groups: folderGroups, threads })).toEqual(new Map());
   });
 });
 
