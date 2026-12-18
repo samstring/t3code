@@ -1,7 +1,7 @@
-name: Custom desktop artifact
+name: Custom desktop release
 
-# Builds unsigned personal desktop installers and uploads them as workflow
-# artifacts. It intentionally does not publish a GitHub Release.
+# Builds unsigned personal desktop installers and publishes them as the fork's
+# own GitHub Release so desktop installs can update from this repository.
 
 on:
   workflow_dispatch:
@@ -184,9 +184,95 @@ jobs:
       launch_check: false
       save_pnpm_store: true
 
-  summary:
-    name: Summarize artifact download
+  release:
+    name: Publish custom GitHub Release
     needs: [resolve, desktop_mac_arm64, desktop_mac_x64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+
+      - name: Download desktop artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-mac-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Merge desktop updater manifests
+        run: node scripts/merge-release-update-manifests.ts release-assets
+
+      - name: Write installer checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          shopt -s nullglob
+          installers=(*.dmg *.zip)
+          if [[ ${#installers[@]} -eq 0 ]]; then
+            echo "No desktop installers were produced." >&2
+            exit 1
+          fi
+          sha256sum "${installers[@]}" > SHA256SUMS
+          cat SHA256SUMS
+
+      - id: release_files
+        name: Resolve release asset list
+        shell: bash
+        run: |
+          {
+            echo 'files<<EOF'
+            echo 'release-assets/*.dmg'
+            echo 'release-assets/*.zip'
+            echo 'release-assets/*.blockmap'
+            echo 'release-assets/latest-mac.yml'
+            echo 'release-assets/SHA256SUMS'
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write release notes
+        shell: bash
+        run: |
+          cat > release-notes.md <<EOF
+          Personal Sam Code build based on the upstream T3 Code stable release.
+
+          Version: \`${{ needs.resolve.outputs.version }}\`
+          Commit: \`${{ needs.resolve.outputs.ref }}\`
+
+          These macOS installers are unsigned personal builds. macOS may ask you to confirm opening the app the first time.
+          EOF
+
+      - name: Publish release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: v${{ needs.resolve.outputs.version }}
+          target_commitish: ${{ needs.resolve.outputs.ref }}
+          name: Sam Code ${{ needs.resolve.outputs.version }}
+          body_path: release-notes.md
+          prerelease: false
+          draft: false
+          make_latest: true
+          files: ${{ steps.release_files.outputs.files }}
+          fail_on_unmatched_files: true
+          token: ${{ github.token }}
+
+  summary:
+    name: Summarize release download
+    needs: [resolve, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -194,9 +280,9 @@ jobs:
         shell: bash
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
-          ## Custom desktop artifacts
+          ## Custom desktop release
 
           Version: \`${{ needs.resolve.outputs.version }}\`
 
-          Download the workflow artifacts named \`desktop-mac-arm64\` or \`desktop-mac-x64\` from this run. These installers are unsigned personal builds and are not published as a GitHub Release.
+          Published as GitHub Release \`v${{ needs.resolve.outputs.version }}\` with unsigned macOS installers and updater metadata.
           EOF
