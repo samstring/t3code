@@ -73,3 +73,14 @@ it("keeps a rollback path in the macOS install helper", () => {
   assert.include(script, "restored the previous app");
   assert.include(script, "/usr/bin/open");
 });
+
+it("re-signs the staged app before swapping when an identity is provided", () => {
+  const script = renderCustomSourceInstallerScript();
+  assert.include(script, 'signing_identity="${5:-}"');
+  assert.include(script, "/usr/bin/codesign --force --deep --sign");
+  assert.include(script, "keeping the previous app");
+  assert.ok(
+    script.indexOf("/usr/bin/codesign") < script.indexOf('mv "$current_app" "$backup_app"'),
+    "codesign must run before the app swap",
+  );
+});

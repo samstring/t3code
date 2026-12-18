@@ -32,6 +32,7 @@ pid="$1"
 current_app="$2"
 source_app="$3"
 log_file="$4"
+signing_identity="\${5:-}"
 exec >>"$log_file" 2>&1
 
 for _ in $(seq 1 150); do
@@ -53,6 +54,14 @@ rm -rf "$next_app" "$backup_app"
 
 /usr/bin/ditto "$source_app" "$next_app"
 /usr/bin/xattr -dr com.apple.quarantine "$next_app" 2>/dev/null || true
+
+if [ -n "$signing_identity" ]; then
+  if ! /usr/bin/codesign --force --deep --sign "$signing_identity" --timestamp=none "$next_app"; then
+    echo "codesign failed for $next_app; keeping the previous app."
+    rm -rf "$next_app"
+    exit 1
+  fi
+fi
 
 mv "$current_app" "$backup_app"
 if ! mv "$next_app" "$current_app"; then
@@ -303,6 +312,20 @@ function currentLinuxPackageKind(): LinuxPackageKind | null {
       "deb"
       ? "deb"
       : null;
+  } catch {
+    return null;
+  }
+}
+
+function customSourceCodesignIdentity(paths: CustomSourceUpdatePaths): string | null {
+  const fromEnv = process.env.T3CODE_LOCAL_CODESIGN_IDENTITY?.trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const fromFile = NodeFS.readFileSync(
+      NodePath.join(paths.rootDir, "codesign-identity"),
+      "utf8",
+    ).trim();
+    return fromFile || null;
   } catch {
     return null;
   }
@@ -655,9 +678,17 @@ const make = Effect.gen(function* () {
         const scriptPath = NodePath.join(paths.logsDir, "install-custom-update.sh");
         const installLogPath = NodePath.join(paths.logsDir, "install-custom-update.log");
         NodeFS.writeFileSync(scriptPath, renderCustomSourceInstallerScript(), { mode: 0o700 });
+        const signingIdentity = customSourceCodesignIdentity(paths);
         const child = NodeChildProcess.spawn(
           "/bin/bash",
-          [scriptPath, String(process.pid), currentApp, builtArtifact.path, installLogPath],
+          [
+            scriptPath,
+            String(process.pid),
+            currentApp,
+            builtArtifact.path,
+            installLogPath,
+            signingIdentity ?? "",
+          ],
           { detached: true, stdio: "ignore" },
         );
         child.unref();
