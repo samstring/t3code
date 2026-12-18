@@ -67,7 +67,17 @@ export async function scanGlibcNeeds(appOutDir: string): Promise<{
           env: { ...process.env, LC_ALL: "C" },
           maxBuffer: 16 * 1024 * 1024,
         });
-        if (stderr.trim()) throw new Error(stderr.trim());
+        // Split-debug Electron binaries can make readelf warn about missing .dwo
+        // files even though --version-info does not read debug sections.
+        const unexpectedStderr = stderr
+          .split("\n")
+          .filter(
+            (line) =>
+              line.trim() !== "" && !line.startsWith("readelf: Warning: Unable to load dwo file: "),
+          )
+          .join("\n")
+          .trim();
+        if (unexpectedStderr) throw new Error(unexpectedStderr);
         const required = parseGlibcNeeds(stdout);
         if (required && compareVersions(required, GLIBC_BUILD_CEILING) > 0) {
           throw new Error(

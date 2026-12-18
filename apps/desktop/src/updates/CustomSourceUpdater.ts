@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/effect-fn-opportunity -- The source updater inherently drives local process state, git, Vite+, and the macOS installer shell.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/effect-fn-opportunity -- The source updater inherently drives local process state, git, Vite+, and installer shells.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
@@ -9,14 +9,17 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as Electron from "electron";
+import { autoUpdater } from "electron-updater";
 import {
   DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL,
   type DesktopCustomSourceUpdateConfig,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 
 import {
   ElectronUpdater,
+  make as electronUpdaterMake,
   ElectronUpdaterCheckForUpdatesError,
   ElectronUpdaterDownloadUpdateError,
   ElectronUpdaterQuitAndInstallError,
@@ -250,16 +253,77 @@ function currentAppBundlePath(): string | null {
   return match?.[1] ?? null;
 }
 
+type LinuxPackageKind = "appimage" | "deb";
+
+type BuiltUpdateArtifact =
+  | { readonly kind: "mac-app"; readonly path: string }
+  | { readonly kind: LinuxPackageKind; readonly path: string };
+
+export function customSourceBuildPlatform(platform: NodeJS.Platform): "mac" | "linux" | null {
+  if (platform === "darwin") return "mac";
+  if (platform === "linux") return "linux";
+  return null;
+}
+
+export function customSourceBuildArch(architecture: string): "x64" | "arm64" | null {
+  return architecture === "x64" || architecture === "arm64" ? architecture : null;
+}
+
+function findFileWithExtension(directory: string, extension: string, depth = 0): string | null {
+  if (depth > 3) return null;
+  let entries: NodeFS.Dirent[];
+  try {
+    entries = NodeFS.readdirSync(directory, { withFileTypes: true }).sort((left, right) =>
+      left.name.localeCompare(right.name),
+    );
+  } catch {
+    return null;
+  }
+  const lowerExtension = extension.toLowerCase();
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name.toLowerCase().endsWith(lowerExtension)) {
+      return NodePath.join(directory, entry.name);
+    }
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const found = findFileWithExtension(NodePath.join(directory, entry.name), extension, depth + 1);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function currentLinuxPackageKind(): LinuxPackageKind | null {
+  if (process.env.APPIMAGE) return "appimage";
+  const resourcesPath = (process as NodeJS.Process & { readonly resourcesPath?: string })
+    .resourcesPath;
+  if (!resourcesPath) return null;
+  try {
+    return NodeFS.readFileSync(NodePath.join(resourcesPath, "package-type"), "utf8").trim() ===
+      "deb"
+      ? "deb"
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A private source-build updater for the custom fork. It intentionally speaks the electron-updater event protocol so the existing update UI and state machine stay unchanged. */
-const make = Effect.sync(() => {
+const make = Effect.gen(function* () {
+  const hostPlatform = yield* HostProcess.Platform;
+  const hostArchitecture = yield* HostProcess.Architecture;
   const events = new NodeEvents.EventEmitter();
   const homeDirectory = NodeOS.homedir();
   const env = buildProcessEnv(homeDirectory);
   const currentVersion = Electron.app.getVersion();
+  const gitInstallHint =
+    hostPlatform === "darwin"
+      ? "Install Xcode Command Line Tools with `xcode-select --install`."
+      : "Install git with your system package manager.";
   let channel: string | null = "custom";
   let allowDowngradeValue = false;
   let pendingTag: string | null = null;
-  let builtAppPath: string | null = null;
+  let builtArtifact: BuiltUpdateArtifact | null = null;
   let configuredSourceDirectory: string | null = null;
   let configuredRepositoryUrl = DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL;
 
@@ -278,7 +342,7 @@ const make = Effect.sync(() => {
   const checkForUpdates = Effect.tryPromise({
     try: async () => {
       events.emit("checking-for-update");
-      ensureCommand("git", env, "Install Xcode Command Line Tools with `xcode-select --install`.");
+      ensureCommand("git", env, gitInstallHint);
       const paths = currentPaths();
       const repositoryUrl = configuredRepositoryUrl;
       ensureDirectory(paths.logsDir);
@@ -422,7 +486,7 @@ const make = Effect.sync(() => {
       NodeFS.writeFileSync(logPath, `Building ${tag} locally.\n`);
 
       emitProgress(2);
-      ensureCommand("git", env, "Install Xcode Command Line Tools with `xcode-select --install`.");
+      ensureCommand("git", env, gitInstallHint);
       ensureCommand("vp", env, "Install Vite+ from https://viteplus.dev/guide/.");
       ensureCommand("cargo", env, "Install Rust from https://rustup.rs.");
 
@@ -435,13 +499,23 @@ const make = Effect.sync(() => {
         ? parseDotEnvExample(NodeFS.readFileSync(envExamplePath, "utf8"))
         : {};
       const outputDir = NodePath.join(paths.buildsDir, version);
+      const buildPlatform = customSourceBuildPlatform(hostPlatform);
+      const buildArch = customSourceBuildArch(hostArchitecture);
+      if (buildPlatform === null) {
+        throw new Error(`Custom source updates are not supported on ${hostPlatform}.`);
+      }
+      if (buildArch === null) {
+        throw new Error(
+          `Custom source updates do not support the ${hostArchitecture} architecture.`,
+        );
+      }
       const buildEnv: NodeJS.ProcessEnv = {
         ...env,
         ...publicConfig,
         T3CODE_TELEMETRY_CHANNEL: "dev",
-        T3CODE_DESKTOP_PLATFORM: "mac",
-        T3CODE_DESKTOP_TARGET: "dir",
-        T3CODE_DESKTOP_ARCH: "arm64",
+        T3CODE_DESKTOP_PLATFORM: buildPlatform,
+        T3CODE_DESKTOP_TARGET: buildPlatform === "linux" ? "AppImage" : "dir",
+        T3CODE_DESKTOP_ARCH: buildArch,
         T3CODE_DESKTOP_VERSION: version,
         T3CODE_DESKTOP_OUTPUT_DIR: outputDir,
         T3CODE_DESKTOP_UPDATE_REPOSITORY: "samstring/t3code",
@@ -471,17 +545,38 @@ const make = Effect.sync(() => {
       });
 
       emitProgress(96);
-      const appPath = findMacAppBundle(outputDir);
-      if (appPath === null) {
-        throw new Error(`The build finished but no .app bundle was found in ${outputDir}.`);
+      let artifact: BuiltUpdateArtifact;
+      if (buildPlatform === "mac") {
+        const appPath = findMacAppBundle(outputDir);
+        if (appPath === null) {
+          throw new Error(`The build finished but no .app bundle was found in ${outputDir}.`);
+        }
+        artifact = { kind: "mac-app", path: appPath };
+      } else {
+        const packageKind = currentLinuxPackageKind();
+        if (packageKind === null) {
+          throw new Error(
+            "Custom source updates on Linux require the app to run as an AppImage or a .deb package.",
+          );
+        }
+        const artifactPath = findFileWithExtension(
+          outputDir,
+          packageKind === "appimage" ? ".AppImage" : ".deb",
+        );
+        if (artifactPath === null) {
+          throw new Error(
+            `The build finished but no ${packageKind === "appimage" ? "AppImage" : ".deb package"} was found in ${outputDir}.`,
+          );
+        }
+        artifact = { kind: packageKind, path: artifactPath };
       }
-      builtAppPath = appPath;
+      builtArtifact = artifact;
       emitProgress(100);
       events.emit("update-downloaded", {
         version,
         releaseName: `T3 Code(Custom) ${version}`,
         releaseNotes: [],
-        downloadedFile: appPath,
+        downloadedFile: artifact.path,
       });
     },
     catch: (cause) => new ElectronUpdaterDownloadUpdateError({ channel, cause }),
@@ -496,10 +591,58 @@ const make = Effect.sync(() => {
     readonly isSilent: boolean;
     readonly isForceRunAfter: boolean;
   }) {
+    const makeError = (cause: unknown) =>
+      new ElectronUpdaterQuitAndInstallError({
+        channel,
+        isSilent: options.isSilent,
+        isForceRunAfter: options.isForceRunAfter,
+        cause,
+      });
+
+    if (hostPlatform === "linux") {
+      const prepareLinuxInstall = Effect.try({
+        try: () => {
+          if (builtArtifact === null || !NodeFS.existsSync(builtArtifact.path)) {
+            throw new Error(
+              "The locally built update is missing. Build it again before installing.",
+            );
+          }
+          if (builtArtifact.kind === "mac-app") {
+            throw new Error("The locally built update is a macOS app, not a Linux package.");
+          }
+          const packageKind = currentLinuxPackageKind();
+          if (packageKind === null) {
+            throw new Error(
+              "Custom source updates on Linux require the app to run as an AppImage or a .deb package.",
+            );
+          }
+          if (packageKind !== builtArtifact.kind) {
+            throw new Error(
+              `The locally built ${builtArtifact.kind} update does not match the running ${packageKind} installation.`,
+            );
+          }
+          autoUpdater.channel = channel;
+          Object.assign(autoUpdater, {
+            downloadedUpdateHelper: {
+              file: builtArtifact.path,
+              downloadedFileInfo: { isAdminRightsRequired: false },
+            },
+          });
+        },
+        catch: makeError,
+      });
+      return yield* prepareLinuxInstall.pipe(
+        Effect.andThen(electronUpdaterMake.quitAndInstall(options)),
+      );
+    }
+
     return yield* Effect.try({
       try: () => {
-        if (builtAppPath === null || !NodeFS.existsSync(builtAppPath)) {
+        if (builtArtifact === null || !NodeFS.existsSync(builtArtifact.path)) {
           throw new Error("The locally built update is missing. Build it again before installing.");
+        }
+        if (builtArtifact.kind !== "mac-app") {
+          throw new Error("The locally built update is a Linux package, not a macOS app.");
         }
         const currentApp = currentAppBundlePath();
         if (currentApp === null) {
@@ -514,7 +657,7 @@ const make = Effect.sync(() => {
         NodeFS.writeFileSync(scriptPath, renderCustomSourceInstallerScript(), { mode: 0o700 });
         const child = NodeChildProcess.spawn(
           "/bin/bash",
-          [scriptPath, String(process.pid), currentApp, builtAppPath, installLogPath],
+          [scriptPath, String(process.pid), currentApp, builtArtifact.path, installLogPath],
           { detached: true, stdio: "ignore" },
         );
         child.unref();
@@ -522,13 +665,7 @@ const make = Effect.sync(() => {
         Electron.autoUpdater.emit("before-quit-for-update");
         Electron.app.quit();
       },
-      catch: (cause) =>
-        new ElectronUpdaterQuitAndInstallError({
-          channel,
-          isSilent: options.isSilent,
-          isForceRunAfter: options.isForceRunAfter,
-          cause,
-        }),
+      catch: makeError,
     });
   });
 

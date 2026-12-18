@@ -1,6 +1,8 @@
 import { assert, it } from "vite-plus/test";
 
 import {
+  customSourceBuildArch,
+  customSourceBuildPlatform,
   newestCustomTag,
   parseCustomTagsFromLsRemote,
   parseDotEnvExample,
@@ -38,6 +40,15 @@ it("reads public source-build config from env example text", () => {
       T3CODE_RELAY_URL: "https://relay.t3.codes",
     },
   );
+});
+
+it("builds for the host platform and architecture", () => {
+  assert.equal(customSourceBuildPlatform("darwin"), "mac");
+  assert.equal(customSourceBuildPlatform("linux"), "linux");
+  assert.equal(customSourceBuildPlatform("win32"), null);
+  assert.equal(customSourceBuildArch("x64"), "x64");
+  assert.equal(customSourceBuildArch("arm64"), "arm64");
+  assert.equal(customSourceBuildArch("ia32"), null);
 });
 
 it("uses one dedicated local source-update root", () => {

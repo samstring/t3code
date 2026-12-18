@@ -137,7 +137,8 @@ const layerDesktopSshEnvironment = Layer.unwrap(
 const layerUpdater = Layer.unwrap(
   Effect.gen(function* () {
     const platform = yield* HostProcess.Platform;
-    return platform === "darwin" && isCustomDesktopVersion(Electron.app.getVersion())
+    return (platform === "darwin" || platform === "linux") &&
+      isCustomDesktopVersion(Electron.app.getVersion())
       ? CustomSourceUpdater.layer
       : ElectronUpdater.layer;
   }),
