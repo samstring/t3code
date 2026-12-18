@@ -300,7 +300,31 @@ const make = Effect.sync(() => {
       }
       await runProcess({
         command: "git",
-        args: ["clone", CUSTOM_REPOSITORY_URL, paths.repoDir],
+        args: [
+          "clone",
+          "--depth",
+          "1",
+          "--filter=blob:none",
+          "--no-checkout",
+          "--branch",
+          tag,
+          CUSTOM_REPOSITORY_URL,
+          paths.repoDir,
+        ],
+        env,
+        logPath,
+      });
+      // Vendored reference repositories are documentation for maintainers, not build inputs.
+      // Excluding them keeps the first source update much smaller on slow networks.
+      await runProcess({
+        command: "git",
+        args: ["-C", paths.repoDir, "sparse-checkout", "init", "--no-cone"],
+        env,
+        logPath,
+      });
+      await runProcess({
+        command: "git",
+        args: ["-C", paths.repoDir, "sparse-checkout", "set", "/*", "!/.repos/"],
         env,
         logPath,
       });
@@ -313,7 +337,17 @@ const make = Effect.sync(() => {
       });
       await runProcess({
         command: "git",
-        args: ["-C", paths.repoDir, "fetch", "--tags", "--prune", "origin"],
+        args: [
+          "-C",
+          paths.repoDir,
+          "fetch",
+          "--depth",
+          "1",
+          "--filter=blob:none",
+          "origin",
+          "tag",
+          tag,
+        ],
         env,
         logPath,
       });
