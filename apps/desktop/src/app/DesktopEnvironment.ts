@@ -87,7 +87,7 @@ export class DesktopEnvironment extends Context.Service<
 >()("@t3tools/desktop/app/DesktopEnvironment") {}
 
 const APP_BASE_NAME = "T3 Code";
-const CUSTOM_APP_BASE_NAME = "Sam Code";
+const CUSTOM_APP_DISPLAY_NAME = "T3 Code(Custom)";
 
 function resolveDesktopAppStageLabel(input: {
   readonly isDevelopment: boolean;
@@ -105,14 +105,11 @@ export function resolveDesktopAppBranding(input: {
   readonly appVersion: string;
 }): DesktopAppBranding {
   const stageLabel = resolveDesktopAppStageLabel(input);
-  const baseName =
-    !input.isDevelopment && isCustomDesktopVersion(input.appVersion)
-      ? CUSTOM_APP_BASE_NAME
-      : APP_BASE_NAME;
+  const isCustom = !input.isDevelopment && isCustomDesktopVersion(input.appVersion);
   return {
-    baseName,
+    baseName: APP_BASE_NAME,
     stageLabel,
-    displayName: `${baseName} (${stageLabel})`,
+    displayName: isCustom ? CUSTOM_APP_DISPLAY_NAME : `${APP_BASE_NAME} (${stageLabel})`,
   };
 }
 

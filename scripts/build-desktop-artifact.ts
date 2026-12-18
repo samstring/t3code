@@ -2800,19 +2800,10 @@ export function isDesktopCustomVersion(version: string): boolean {
 }
 
 export function resolveDesktopWebAssetBrand(version: string): WebAssetBrand {
-  if (isDesktopCustomVersion(version)) return "custom";
   return resolveWebAssetBrandForChannel(resolveDesktopUpdateChannel(version));
 }
 
 export function resolveDesktopBuildIconAssets(version: string): DesktopBuildIconAssets {
-  if (isDesktopCustomVersion(version)) {
-    return {
-      macIconPng: BRAND_ASSET_PATHS.customMacIconPng,
-      linuxIconPng: BRAND_ASSET_PATHS.customLinuxIconPng,
-      windowsIconIco: BRAND_ASSET_PATHS.customWindowsIconIco,
-    };
-  }
-
   if (resolveDesktopUpdateChannel(version) === "nightly") {
     return {
       macIconPng: BRAND_ASSET_PATHS.nightlyMacIconPng,
@@ -2844,7 +2835,7 @@ export function resolvePackageManagerUserAgent(packageManager: string): string {
 }
 
 export function resolveDesktopProductName(version: string): string {
-  if (isDesktopCustomVersion(version)) return "Sam Code";
+  if (isDesktopCustomVersion(version)) return "T3 Code(Custom)";
   return resolveDesktopUpdateChannel(version) === "nightly"
     ? "T3 Code (Nightly)"
     : (desktopPackageJson.productName ?? "T3 Code");
@@ -2871,7 +2862,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     appId: isDesktopCustomVersion(version) ? CUSTOM_DESKTOP_APP_ID : DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
     artifactName: isDesktopCustomVersion(version)
-      ? "Sam-Code-${version}-${arch}.${ext}"
+      ? "T3-Code-Custom-${version}-${arch}.${ext}"
       : "T3-Code-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this

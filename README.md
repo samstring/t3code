@@ -8,6 +8,8 @@
 
 <p align="center">The open-source control plane for coding agents.</p>
 
+> **Unofficial custom fork.** This repository is a personal fork of T3 Code maintained by `samstring`. It is not affiliated with or endorsed by the upstream T3 Code project. The custom app identifies as `T3 Code(Custom)` and is intended for private local source builds.
+
 <p align="center">
   <a href="https://t3.codes/download"><strong>Download</strong></a> ·
   <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·

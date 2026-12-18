@@ -380,11 +380,11 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       );
       const icons = resolveDesktopBuildIconAssets(version);
 
-      assert.equal(resolveDesktopProductName(version), "Sam Code");
-      assert.equal(resolveDesktopWebAssetBrand(version), "custom");
+      assert.equal(resolveDesktopProductName(version), "T3 Code(Custom)");
+      assert.equal(resolveDesktopWebAssetBrand(version), "production");
       assert.equal(config.appId, "com.samstring.samcode");
-      assert.equal(config.productName, "Sam Code");
-      assert.equal(config.artifactName, "Sam-Code-${version}-${arch}.${ext}");
+      assert.equal(config.productName, "T3 Code(Custom)");
+      assert.equal(config.artifactName, "T3-Code-Custom-${version}-${arch}.${ext}");
       assert.deepEqual(config.publish, [
         {
           provider: "github",
@@ -394,7 +394,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           channel: "custom",
         },
       ]);
-      assert.equal(icons.macIconPng, "assets/custom/samcode-macos-1024.png");
+      assert.equal(icons.macIconPng, "assets/prod/black-macos-1024.png");
     }).pipe(
       Effect.provide(
         ConfigProvider.layer(

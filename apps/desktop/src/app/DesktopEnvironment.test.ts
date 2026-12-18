@@ -81,9 +81,9 @@ describe("DesktopEnvironment", () => {
       });
 
       assert.deepEqual(custom.branding, {
-        baseName: "Sam Code",
+        baseName: "T3 Code",
         stageLabel: "Beta",
-        displayName: "Sam Code (Beta)",
+        displayName: "T3 Code(Custom)",
       });
       assert.equal(custom.appUserModelId, "com.samstring.samcode");
       assert.equal(custom.stateDir, "/Users/alice/.t3/userdata-custom");
