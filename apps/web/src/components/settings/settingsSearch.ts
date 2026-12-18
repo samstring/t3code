@@ -1,4 +1,4 @@
-import { HOSTED_APP_CHANNEL } from "~/branding";
+import { APP_VERSION, HOSTED_APP_CHANNEL } from "~/branding";
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
@@ -59,6 +59,7 @@ export interface SettingsSearchItem {
   readonly searchTerms?: ReadonlyArray<string | Msg>;
   readonly scope?: SettingsSearchScope;
   readonly desktopOnly?: boolean;
+  readonly customBuildOnly?: boolean;
   readonly macOnly?: boolean;
   readonly windowsOnly?: boolean;
   readonly releaseChannelOnly?: boolean;
@@ -1095,6 +1096,22 @@ const SETTINGS_SEARCH_ITEMS = [
     releaseChannelOnly: true,
   },
   {
+    id: "custom-source-update-directory",
+    title: msg("Source update directory"),
+    to: "/settings/about",
+    searchTerms: [msg("custom source build update checkout directory folder local compile")],
+    desktopOnly: true,
+    customBuildOnly: true,
+  },
+  {
+    id: "custom-source-update-repository",
+    title: msg("Source update Git repository"),
+    to: "/settings/about",
+    searchTerms: [msg("custom source build update git repository remote url tags clone")],
+    desktopOnly: true,
+    customBuildOnly: true,
+  },
+  {
     id: "cli-command",
     title: msg("t3 command"),
     to: "/settings/about",
@@ -1868,6 +1885,7 @@ export function settingsForThisPlatform(
   return items.filter(
     (item) =>
       (isElectron || item.desktopOnly !== true) &&
+      (!item.customBuildOnly || /^[^-+]+-custom\.\d+$/.test(APP_VERSION)) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),

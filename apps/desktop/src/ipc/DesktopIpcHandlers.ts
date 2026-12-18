@@ -36,8 +36,10 @@ import {
 import {
   checkForUpdate,
   downloadUpdate,
+  getCustomSourceUpdateConfig,
   getUpdateState,
   installUpdate,
+  setCustomSourceUpdateConfig,
   setUpdateChannel,
 } from "./methods/updates.ts";
 import {
@@ -190,6 +192,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(syncHtmlFullscreen);
   yield* ipc.handle(probeRemoteEditors);
   yield* ipc.handle(getUpdateState);
+  yield* ipc.handle(getCustomSourceUpdateConfig);
+  yield* ipc.handle(setCustomSourceUpdateConfig);
   yield* ipc.handle(setUpdateChannel);
   yield* ipc.handle(downloadUpdate);
   yield* ipc.handle(installUpdate);

@@ -84,6 +84,8 @@ const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
 const layerDesktopUpdates = ({ checkResult }: MenuServices) =>
   Layer.succeed(DesktopUpdates.DesktopUpdates, {
     getState: Effect.die("unexpected getState"),
+    getCustomSourceUpdateConfig: Effect.die("unexpected custom source update config read"),
+    setCustomSourceUpdateConfig: () => Effect.die("unexpected custom source update config change"),
     isActionActive: Effect.succeed(false),
     isInstallActive: Effect.succeed(false),
     subscribe: Effect.die("unexpected subscribe"),

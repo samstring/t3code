@@ -108,6 +108,15 @@ export const DesktopThemeSchema = Schema.Literals(["light", "dark", "system"]);
 export const DesktopUpdateChannelSchema = Schema.Literals(["latest", "nightly"]);
 export const DesktopAppStageLabelSchema = Schema.Literals(["Alpha", "Beta", "Dev", "Nightly"]);
 
+export const DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL =
+  "https://github.com/samstring/t3code.git";
+
+export const DesktopCustomSourceUpdateConfigSchema = Schema.Struct({
+  sourceDirectory: Schema.NullOr(TrimmedNonEmptyString),
+  repositoryUrl: TrimmedNonEmptyString,
+});
+export type DesktopCustomSourceUpdateConfig = typeof DesktopCustomSourceUpdateConfigSchema.Type;
+
 export interface DesktopAppBranding {
   baseName: string;
   stageLabel: DesktopAppStageLabel;
@@ -1260,6 +1269,10 @@ export interface DesktopBridge {
   ) => () => void;
   getWindowZoomFactor: () => number;
   getUpdateState: () => Promise<DesktopUpdateState>;
+  getCustomSourceUpdateConfig?: () => Promise<DesktopCustomSourceUpdateConfig>;
+  setCustomSourceUpdateConfig?: (
+    config: DesktopCustomSourceUpdateConfig,
+  ) => Promise<DesktopCustomSourceUpdateConfig>;
   /** `minimumVersion` is a track switch's checked release; nothing older is offered after. */
   setUpdateChannel: (
     channel: DesktopUpdateChannel,

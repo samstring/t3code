@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/effect-fn-opportunity, effecttsgo/process-env-in-effect -- The source updater inherently drives local process state, git, Vite+, and the macOS installer shell.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/effect-fn-opportunity -- The source updater inherently drives local process state, git, Vite+, and the macOS installer shell.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
@@ -9,6 +9,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as Electron from "electron";
+import {
+  DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL,
+  type DesktopCustomSourceUpdateConfig,
+} from "@t3tools/contracts";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 
 import {
@@ -18,7 +22,6 @@ import {
   ElectronUpdaterQuitAndInstallError,
 } from "../electron/ElectronUpdater.ts";
 
-const CUSTOM_REPOSITORY_URL = "https://github.com/samstring/t3code.git";
 const CUSTOM_TAG_PATTERN = /^v\d+\.\d+\.\d+-custom\.\d+$/;
 const INSTALLER_SCRIPT = `#!/bin/bash
 set -euo pipefail
@@ -69,9 +72,15 @@ export function resolveCustomSourceUpdatePaths(
   homeDirectory: string,
   configuredRoot?: string | undefined,
 ): CustomSourceUpdatePaths {
-  const rootDir = NodePath.resolve(
-    configuredRoot?.trim() || NodePath.join(homeDirectory, "t3code-custom-source"),
-  );
+  const trimmedRoot = configuredRoot?.trim();
+  const rootInput = trimmedRoot || NodePath.join(homeDirectory, "t3code-custom-source");
+  const expandedRoot =
+    rootInput === "~"
+      ? homeDirectory
+      : rootInput.startsWith("~/")
+        ? NodePath.join(homeDirectory, rootInput.slice(2))
+        : rootInput;
+  const rootDir = NodePath.resolve(expandedRoot);
   return {
     rootDir,
     repoDir: NodePath.join(rootDir, "repo"),
@@ -245,13 +254,22 @@ function currentAppBundlePath(): string | null {
 const make = Effect.sync(() => {
   const events = new NodeEvents.EventEmitter();
   const homeDirectory = NodeOS.homedir();
-  const paths = resolveCustomSourceUpdatePaths(homeDirectory, process.env.T3CODE_SOURCE_UPDATE_DIR);
   const env = buildProcessEnv(homeDirectory);
   const currentVersion = Electron.app.getVersion();
   let channel: string | null = "custom";
   let allowDowngradeValue = false;
   let pendingTag: string | null = null;
   let builtAppPath: string | null = null;
+  let configuredSourceDirectory: string | null = null;
+  let configuredRepositoryUrl = DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL;
+
+  const currentPaths = () => {
+    const environmentRoot = process.env.T3CODE_SOURCE_UPDATE_DIR?.trim();
+    return resolveCustomSourceUpdatePaths(
+      homeDirectory,
+      environmentRoot || configuredSourceDirectory || undefined,
+    );
+  };
 
   const emitProgress = (percent: number) => {
     events.emit("download-progress", { percent });
@@ -261,10 +279,12 @@ const make = Effect.sync(() => {
     try: async () => {
       events.emit("checking-for-update");
       ensureCommand("git", env, "Install Xcode Command Line Tools with `xcode-select --install`.");
+      const paths = currentPaths();
+      const repositoryUrl = configuredRepositoryUrl;
       ensureDirectory(paths.logsDir);
       const output = await runProcess({
         command: "git",
-        args: ["ls-remote", "--tags", CUSTOM_REPOSITORY_URL, "refs/tags/v*-custom.*"],
+        args: ["ls-remote", "--tags", repositoryUrl, "refs/tags/v*-custom.*"],
         env,
         logPath: NodePath.join(paths.logsDir, "check.log"),
       });
@@ -289,13 +309,18 @@ const make = Effect.sync(() => {
     }),
   );
 
-  const prepareRepository = async (tag: string, logPath: string) => {
+  const prepareRepository = async (
+    tag: string,
+    logPath: string,
+    paths: CustomSourceUpdatePaths,
+    repositoryUrl: string,
+  ) => {
     ensureDirectory(paths.rootDir);
     ensureDirectory(paths.logsDir);
     if (!NodeFS.existsSync(NodePath.join(paths.repoDir, ".git"))) {
       if (NodeFS.existsSync(paths.repoDir) && NodeFS.readdirSync(paths.repoDir).length > 0) {
         throw new Error(
-          `${paths.repoDir} exists but is not a git checkout. Move it aside or set T3CODE_SOURCE_UPDATE_DIR to another directory.`,
+          `${paths.repoDir} exists but is not a git checkout. Move it aside or choose another source update directory.`,
         );
       }
       await runProcess({
@@ -308,7 +333,7 @@ const make = Effect.sync(() => {
           "--no-checkout",
           "--branch",
           tag,
-          CUSTOM_REPOSITORY_URL,
+          repositoryUrl,
           paths.repoDir,
         ],
         env,
@@ -331,7 +356,7 @@ const make = Effect.sync(() => {
     } else {
       await runProcess({
         command: "git",
-        args: ["-C", paths.repoDir, "remote", "set-url", "origin", CUSTOM_REPOSITORY_URL],
+        args: ["-C", paths.repoDir, "remote", "set-url", "origin", repositoryUrl],
         env,
         logPath,
       });
@@ -390,6 +415,8 @@ const make = Effect.sync(() => {
       }
       const tag = pendingTag;
       const version = tag.slice(1);
+      const paths = currentPaths();
+      const repositoryUrl = configuredRepositoryUrl;
       ensureDirectory(paths.logsDir);
       const logPath = NodePath.join(paths.logsDir, `${version}-build.log`);
       NodeFS.writeFileSync(logPath, `Building ${tag} locally.\n`);
@@ -400,7 +427,7 @@ const make = Effect.sync(() => {
       ensureCommand("cargo", env, "Install Rust from https://rustup.rs.");
 
       emitProgress(7);
-      await prepareRepository(tag, logPath);
+      await prepareRepository(tag, logPath, paths, repositoryUrl);
 
       emitProgress(22);
       const envExamplePath = NodePath.join(paths.repoDir, ".env.example");
@@ -480,6 +507,7 @@ const make = Effect.sync(() => {
         }
         const parentDirectory = NodePath.dirname(currentApp);
         NodeFS.accessSync(parentDirectory, NodeFS.constants.W_OK);
+        const paths = currentPaths();
         ensureDirectory(paths.logsDir);
         const scriptPath = NodePath.join(paths.logsDir, "install-custom-update.sh");
         const installLogPath = NodePath.join(paths.logsDir, "install-custom-update.log");
@@ -520,6 +548,13 @@ const make = Effect.sync(() => {
       }),
     setFullChangelog: () => Effect.void,
     setDisableDifferentialDownload: () => Effect.void,
+    setCustomSourceUpdateConfig: (config: DesktopCustomSourceUpdateConfig) =>
+      Effect.sync(() => {
+        const sourceDirectory = config.sourceDirectory?.trim();
+        const repositoryUrl = config.repositoryUrl.trim();
+        configuredSourceDirectory = sourceDirectory || null;
+        configuredRepositoryUrl = repositoryUrl || DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL;
+      }),
     checkForUpdates,
     downloadUpdate,
     quitAndInstall: (options) => quitAndInstall(options),

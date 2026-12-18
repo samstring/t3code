@@ -1,6 +1,8 @@
 import {
+  DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL,
   DesktopServerExposureModeSchema,
   DesktopUpdateChannelSchema,
+  type DesktopCustomSourceUpdateConfig,
   type DesktopServerExposureMode,
   type DesktopUpdateChannel,
 } from "@t3tools/contracts";
@@ -35,6 +37,8 @@ export type CustomFrontend = typeof CustomFrontend.Type;
 
 export interface DesktopSettings {
   readonly customFrontend: CustomFrontend | null;
+  readonly customSourceUpdateDirectory: string | null;
+  readonly customSourceUpdateRepositoryUrl: string;
   readonly localEnvironmentEnabled: boolean;
   readonly linuxPasswordStore: LinuxPasswordStorePreference;
   readonly mainWindowBounds: DesktopWindowBounds | null;
@@ -77,6 +81,8 @@ export const DEFAULT_MAIN_WINDOW_SIZE = {
 
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   customFrontend: null,
+  customSourceUpdateDirectory: null,
+  customSourceUpdateRepositoryUrl: DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL,
   localEnvironmentEnabled: true,
   linuxPasswordStore: DEFAULT_LINUX_PASSWORD_STORE,
   mainWindowBounds: null,
@@ -105,6 +111,8 @@ const optionalReadableKey = <S extends Schema.Top>(schema: S) =>
 
 const DesktopSettingsDocument = Schema.Struct({
   customFrontend: optionalReadableKey(CustomFrontend),
+  customSourceUpdateDirectory: optionalReadableKey(Schema.NullOr(Schema.String)),
+  customSourceUpdateRepositoryUrl: optionalReadableKey(Schema.String),
   localEnvironmentEnabled: optionalReadableKey(Schema.Boolean),
   linuxPasswordStore: optionalReadableKey(Schema.Unknown),
   mainWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
@@ -165,6 +173,9 @@ export class DesktopAppSettings extends Context.Service<
     readonly setCustomFrontend: (
       frontend: CustomFrontend | null,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setCustomSourceUpdateConfig: (
+      config: DesktopCustomSourceUpdateConfig,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setLocalEnvironmentEnabled: (
       enabled: boolean,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
@@ -216,6 +227,18 @@ function normalizeWslDistro(value: unknown): string | null {
   return typeof value === "string" && isValidDistroName(value) ? value : null;
 }
 
+function normalizeCustomSourceUpdateDirectory(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeCustomSourceUpdateRepositoryUrl(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : DEFAULT_CUSTOM_SOURCE_UPDATE_REPOSITORY_URL;
+}
+
 export function normalizeMainWindowBounds(value: unknown): DesktopWindowBounds | null {
   return Option.getOrNull(decodeDesktopWindowBounds(value));
 }
@@ -238,6 +261,12 @@ function normalizeDesktopSettingsDocument(
 
   return {
     customFrontend: parsed.customFrontend ?? null,
+    customSourceUpdateDirectory: normalizeCustomSourceUpdateDirectory(
+      parsed.customSourceUpdateDirectory,
+    ),
+    customSourceUpdateRepositoryUrl: normalizeCustomSourceUpdateRepositoryUrl(
+      parsed.customSourceUpdateRepositoryUrl,
+    ),
     localEnvironmentEnabled: parsed.localEnvironmentEnabled !== false,
     linuxPasswordStore: normalizeLinuxPasswordStorePreference(parsed.linuxPasswordStore),
     mainWindowBounds,
@@ -263,6 +292,12 @@ function toDesktopSettingsDocument(
   const document: Mutable<DesktopSettingsDocument> = {};
 
   if (settings.customFrontend) document.customFrontend = settings.customFrontend;
+  if (settings.customSourceUpdateDirectory !== defaults.customSourceUpdateDirectory) {
+    document.customSourceUpdateDirectory = settings.customSourceUpdateDirectory;
+  }
+  if (settings.customSourceUpdateRepositoryUrl !== defaults.customSourceUpdateRepositoryUrl) {
+    document.customSourceUpdateRepositoryUrl = settings.customSourceUpdateRepositoryUrl;
+  }
   if (settings.localEnvironmentEnabled !== defaults.localEnvironmentEnabled) {
     document.localEnvironmentEnabled = settings.localEnvironmentEnabled;
   }
@@ -394,6 +429,22 @@ function setLocalEnvironmentEnabled(settings: DesktopSettings, enabled: boolean)
   return settings.localEnvironmentEnabled === enabled
     ? settings
     : { ...settings, localEnvironmentEnabled: enabled };
+}
+
+function setCustomSourceUpdateConfig(
+  settings: DesktopSettings,
+  config: DesktopCustomSourceUpdateConfig,
+): DesktopSettings {
+  const sourceDirectory = normalizeCustomSourceUpdateDirectory(config.sourceDirectory);
+  const repositoryUrl = normalizeCustomSourceUpdateRepositoryUrl(config.repositoryUrl);
+  return settings.customSourceUpdateDirectory === sourceDirectory &&
+    settings.customSourceUpdateRepositoryUrl === repositoryUrl
+    ? settings
+    : {
+        ...settings,
+        customSourceUpdateDirectory: sourceDirectory,
+        customSourceUpdateRepositoryUrl: repositoryUrl,
+      };
 }
 
 function applyWslWindowsFallback(settings: DesktopSettings): DesktopSettings {
@@ -609,6 +660,16 @@ export const make = Effect.gen(function* () {
     setCustomFrontend: Effect.fn("desktop.settings.setCustomFrontend")((customFrontend) =>
       persist((settings) => ({ ...settings, customFrontend })),
     ),
+    setCustomSourceUpdateConfig: Effect.fn("desktop.settings.setCustomSourceUpdateConfig")(
+      function* (config) {
+        yield* Effect.annotateCurrentSpan({
+          sourceDirectory: config.sourceDirectory ?? null,
+          repositoryUrl: config.repositoryUrl,
+        });
+
+        return yield* persist((settings) => setCustomSourceUpdateConfig(settings, config));
+      },
+    ),
     setLocalEnvironmentEnabled: Effect.fn("desktop.settings.setLocalEnvironmentEnabled")(
       function* (enabled) {
         yield* Effect.annotateCurrentSpan({ enabled });
@@ -676,6 +737,11 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         }),
         setCustomFrontend: Effect.fn("DesktopAppSettings.setCustomFrontend")((customFrontend) =>
           update((settings) => ({ ...settings, customFrontend })),
+        ),
+        setCustomSourceUpdateConfig: Effect.fn("DesktopAppSettings.setCustomSourceUpdateConfig")(
+          function (config) {
+            return update((settings) => setCustomSourceUpdateConfig(settings, config));
+          },
         ),
         setLocalEnvironmentEnabled: Effect.fn("DesktopAppSettings.setLocalEnvironmentEnabled")(
           function (enabled) {

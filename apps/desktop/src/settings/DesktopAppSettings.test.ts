@@ -12,6 +12,8 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopAppSettings from "./DesktopAppSettings.ts";
 
 const DesktopSettingsPatch = Schema.Struct({
+  customSourceUpdateDirectory: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  customSourceUpdateRepositoryUrl: Schema.optionalKey(Schema.String),
   linuxPasswordStore: Schema.optionalKey(
     Schema.Literals(["auto", "gnome-libsecret", "kwallet", "kwallet5", "kwallet6"]),
   ),
@@ -128,6 +130,37 @@ describe("DesktopSettings", () => {
         assert.deepEqual((yield* settings.load).customFrontend, folder);
         yield* settings.setCustomFrontend(null);
         assert.isNull((yield* settings.load).customFrontend);
+      }),
+    ),
+  );
+
+  it.effect("persists custom source update settings", () =>
+    withSettings(
+      Effect.gen(function* () {
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        const change = yield* settings.setCustomSourceUpdateConfig({
+          sourceDirectory: "~/custom-builds",
+          repositoryUrl: "https://example.com/fork/t3code.git",
+        });
+        assert.isTrue(change.changed);
+        assert.equal(change.settings.customSourceUpdateDirectory, "~/custom-builds");
+        assert.equal(
+          change.settings.customSourceUpdateRepositoryUrl,
+          "https://example.com/fork/t3code.git",
+        );
+
+        const reloaded = yield* settings.load;
+        assert.equal(reloaded.customSourceUpdateDirectory, "~/custom-builds");
+        assert.equal(
+          reloaded.customSourceUpdateRepositoryUrl,
+          "https://example.com/fork/t3code.git",
+        );
+
+        const noop = yield* settings.setCustomSourceUpdateConfig({
+          sourceDirectory: "~/custom-builds",
+          repositoryUrl: "https://example.com/fork/t3code.git",
+        });
+        assert.isFalse(noop.changed);
       }),
     ),
   );
@@ -251,6 +284,8 @@ describe("DesktopSettings", () => {
 
         assert.deepEqual(yield* settings.load, {
           customFrontend: null,
+          customSourceUpdateDirectory: null,
+          customSourceUpdateRepositoryUrl: "https://github.com/samstring/t3code.git",
           linuxPasswordStore: "auto",
           localEnvironmentEnabled: true,
           mainWindowBounds: null,
@@ -281,6 +316,8 @@ describe("DesktopSettings", () => {
 
         assert.deepEqual(yield* settings.load, {
           customFrontend: null,
+          customSourceUpdateDirectory: null,
+          customSourceUpdateRepositoryUrl: "https://github.com/samstring/t3code.git",
           linuxPasswordStore: "auto",
           localEnvironmentEnabled: true,
           mainWindowBounds: null,

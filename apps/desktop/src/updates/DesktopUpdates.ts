@@ -4,6 +4,7 @@ import {
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
   DesktopUpdateChannelSchema,
   type DesktopRuntimeInfo,
+  type DesktopCustomSourceUpdateConfig,
   type DesktopUpdateActionResult,
   type DesktopUpdateChannel,
   type DesktopUpdateCheckResult,
@@ -206,6 +207,13 @@ export class DesktopUpdates extends Context.Service<
   DesktopUpdates,
   {
     readonly getState: Effect.Effect<DesktopUpdateState>;
+    readonly getCustomSourceUpdateConfig: Effect.Effect<DesktopCustomSourceUpdateConfig>;
+    readonly setCustomSourceUpdateConfig: (
+      config: DesktopCustomSourceUpdateConfig,
+    ) => Effect.Effect<
+      DesktopCustomSourceUpdateConfig,
+      DesktopAppSettings.DesktopSettingsWriteError
+    >;
     readonly isActionActive: Effect.Effect<boolean>;
     readonly isInstallActive: Effect.Effect<boolean>;
     readonly subscribe: Effect.Effect<
@@ -314,6 +322,15 @@ function parseAppUpdateYml(raw: string): Effect.Effect<Option.Option<AppUpdateYm
     Effect.map((config) => (config.provider ? Option.some(config) : Option.none())),
     Effect.orElseSucceed(() => Option.none<AppUpdateYmlConfig>()),
   );
+}
+
+function customSourceUpdateConfigOf(
+  settings: DesktopAppSettings.DesktopSettings,
+): DesktopCustomSourceUpdateConfig {
+  return {
+    sourceDirectory: settings.customSourceUpdateDirectory,
+    repositoryUrl: settings.customSourceUpdateRepositoryUrl,
+  };
 }
 
 function createBaseUpdateState(
@@ -1394,6 +1411,17 @@ export const make = Effect.gen(function* () {
 
   return DesktopUpdates.of({
     getState: Ref.get(updateStateRef),
+    getCustomSourceUpdateConfig: desktopSettings.get.pipe(Effect.map(customSourceUpdateConfigOf)),
+    setCustomSourceUpdateConfig: Effect.fn("desktop.updates.setCustomSourceUpdateConfig")(
+      function* (config) {
+        const change = yield* desktopSettings.setCustomSourceUpdateConfig(config);
+        const nextConfig = customSourceUpdateConfigOf(change.settings);
+        if (electronUpdater.setCustomSourceUpdateConfig) {
+          yield* electronUpdater.setCustomSourceUpdateConfig(nextConfig);
+        }
+        return nextConfig;
+      },
+    ),
     isActionActive: activeUpdateAction.pipe(Effect.map(Option.isSome)),
     isInstallActive: activeUpdateAction.pipe(
       Effect.map((action) => Option.isSome(action) && action.value === "install"),
@@ -1456,6 +1484,9 @@ export const make = Effect.gen(function* () {
       }
 
       const settings = yield* desktopSettings.get;
+      if (electronUpdater.setCustomSourceUpdateConfig) {
+        yield* electronUpdater.setCustomSourceUpdateConfig(customSourceUpdateConfigOf(settings));
+      }
       const disabledReason = yield* resolveDisabledReason;
       // A blocked nightly channel still lets the user switch back to stable, so it stays updatable.
       yield* Ref.set(desktopState.canInstallUpdates, Option.isNone(disabledReason));

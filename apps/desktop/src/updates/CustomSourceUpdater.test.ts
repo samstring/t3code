@@ -49,6 +49,13 @@ it("uses one dedicated local source-update root", () => {
   });
 });
 
+it("expands a tilde-prefixed configured source-update root", () => {
+  assert.equal(
+    resolveCustomSourceUpdatePaths("/Users/alice", "~/source-builds").rootDir,
+    "/Users/alice/source-builds",
+  );
+});
+
 it("keeps a rollback path in the macOS install helper", () => {
   const script = renderCustomSourceInstallerScript();
   assert.include(script, "t3-old");

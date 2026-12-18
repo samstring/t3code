@@ -1,4 +1,5 @@
 import {
+  DesktopCustomSourceUpdateConfigSchema,
   DesktopUpdateActionResultSchema,
   DesktopUpdateChannelSchema,
   DesktopUpdateCheckResultSchema,
@@ -18,6 +19,26 @@ export const getUpdateState = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.updates.getState")(function* () {
     const updates = yield* DesktopUpdates.DesktopUpdates;
     return yield* updates.getState;
+  }),
+});
+
+export const getCustomSourceUpdateConfig = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.UPDATE_GET_CUSTOM_SOURCE_CONFIG_CHANNEL,
+  payload: Schema.Void,
+  result: DesktopCustomSourceUpdateConfigSchema,
+  handler: Effect.fn("desktop.ipc.updates.getCustomSourceUpdateConfig")(function* () {
+    const updates = yield* DesktopUpdates.DesktopUpdates;
+    return yield* updates.getCustomSourceUpdateConfig;
+  }),
+});
+
+export const setCustomSourceUpdateConfig = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.UPDATE_SET_CUSTOM_SOURCE_CONFIG_CHANNEL,
+  payload: DesktopCustomSourceUpdateConfigSchema,
+  result: DesktopCustomSourceUpdateConfigSchema,
+  handler: Effect.fn("desktop.ipc.updates.setCustomSourceUpdateConfig")(function* (config) {
+    const updates = yield* DesktopUpdates.DesktopUpdates;
+    return yield* updates.setCustomSourceUpdateConfig(config);
   }),
 });
 

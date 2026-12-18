@@ -362,6 +362,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     };
   },
   getUpdateState: () => ipcRenderer.invoke(IpcChannels.UPDATE_GET_STATE_CHANNEL),
+  getCustomSourceUpdateConfig: () =>
+    ipcRenderer.invoke(IpcChannels.UPDATE_GET_CUSTOM_SOURCE_CONFIG_CHANNEL),
+  setCustomSourceUpdateConfig: (config) =>
+    ipcRenderer.invoke(IpcChannels.UPDATE_SET_CUSTOM_SOURCE_CONFIG_CHANNEL, config),
   setUpdateChannel: (channel, minimumVersion) =>
     ipcRenderer.invoke(IpcChannels.UPDATE_SET_CHANNEL_CHANNEL, { channel, minimumVersion }),
   checkForUpdate: () => ipcRenderer.invoke(IpcChannels.UPDATE_CHECK_CHANNEL),
