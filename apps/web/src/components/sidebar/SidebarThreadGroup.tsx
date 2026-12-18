@@ -186,6 +186,25 @@ const CollapsedGroupIds = Schema.Array(Schema.String);
 const MAX_COLLAPSED_GROUPS = 200;
 const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
 
+/** Saved group collapse state, shared by the sidebar layout and the group headings. */
+export function useThreadGroupCollapse() {
+  const [stored, setStored] = useLocalStorage(
+    COLLAPSED_GROUPS_KEY,
+    NO_COLLAPSED_GROUPS,
+    CollapsedGroupIds,
+  );
+  const toggleGroup = (section: SidebarSection, groupId: string) => {
+    const key = collapseKey(section, groupId);
+    // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
+    setStored((ids) =>
+      ids.includes(key)
+        ? ids.filter((id) => id !== key)
+        : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
+    );
+  };
+  return { toggled: new Set(stored), toggleGroup };
+}
+
 /**
  * The sidebar's group outlines and the collapse state they depend on. This is a hook so that
  * its maps are frozen for the sidebar: a map built in the sidebar's render and read on both
@@ -202,23 +221,10 @@ export function useSidebarOutlines(input: {
   readonly loadedThreads: readonly Thread[];
 }) {
   const { routeKey, threadKeys } = input;
-  const [stored, setStored] = useLocalStorage(
-    COLLAPSED_GROUPS_KEY,
-    NO_COLLAPSED_GROUPS,
-    CollapsedGroupIds,
-  );
-  const toggleGroup = (section: SidebarSection, groupId: string) => {
-    const key = collapseKey(section, groupId);
-    // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
-    setStored((ids) =>
-      ids.includes(key)
-        ? ids.filter((id) => id !== key)
-        : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
-    );
-  };
+  const { toggled, toggleGroup } = useThreadGroupCollapse();
   const outlines = sidebarOutlines(
     input.sections,
-    new Set(stored),
+    toggled,
     routeKey,
     input.settledThreads,
     input.loadedThreads,
@@ -261,6 +267,8 @@ export function SidebarThreadGroup(props: {
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
   tint: ProjectIconColor | undefined;
+  /** The sidebar tree row this heading nests under, when it is not at the top level. */
+  navigationParent?: string | undefined;
 }) {
   const gt = useGT();
   const { group, active, collapsed, members, id, section } = props.outline;
@@ -385,7 +393,8 @@ export function SidebarThreadGroup(props: {
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
+          props.navigationParent ??
+          (section === "active" || section === "pinned" ? undefined : `shelf:${section}`)
         }
         aria-expanded={!collapsed}
         onClick={props.onToggle}

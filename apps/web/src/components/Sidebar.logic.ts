@@ -1220,6 +1220,73 @@ export function groupSidebarThreadsByProject<
   return folders.filter((folder) => folder.threads.length > 0 || keepEmpty(folder.group));
 }
 
+/**
+ * Thread groups that fit inside one boring-sidebar project folder. A group spanning folders
+ * stays flat: splitting one collapsible group across folders would make its state ambiguous.
+ */
+export function resolveBoringThreadGroupFolders<
+  TGroup extends {
+    readonly projectKey: string;
+    readonly memberProjectRefs: ReadonlyArray<{
+      readonly environmentId: EnvironmentId;
+      readonly projectId: string;
+    }>;
+  },
+  TThread extends { readonly environmentId: string; readonly projectId: string } & {
+    readonly group?: { readonly id: string } | null | undefined;
+  },
+>(input: {
+  readonly groups: readonly TGroup[];
+  readonly threads: readonly TThread[];
+}): ReadonlyMap<string, string> {
+  const folderByProject = new Map<string, string>();
+  for (const group of input.groups) {
+    for (const ref of group.memberProjectRefs) {
+      folderByProject.set(`${ref.environmentId}:${ref.projectId}`, group.projectKey);
+    }
+  }
+  const foldersByGroup = new Map<string, Set<string>>();
+  for (const thread of input.threads) {
+    if (!thread.group) continue;
+    const folderKey = folderByProject.get(`${thread.environmentId}:${thread.projectId}`);
+    if (folderKey === undefined) continue;
+    const folders = foldersByGroup.get(thread.group.id) ?? new Set<string>();
+    folders.add(folderKey);
+    foldersByGroup.set(thread.group.id, folders);
+  }
+  return new Map(
+    [...foldersByGroup].flatMap(([groupId, folders]) =>
+      folders.size === 1 ? [[groupId, [...folders][0]!] as const] : [],
+    ),
+  );
+}
+
+/** Keep a boring folder's eligible group members adjacent without otherwise changing their order. */
+export function placeBoringThreadGroupMembers<
+  TThread extends { readonly group?: { readonly id: string } | null | undefined },
+>(threads: readonly TThread[], groupIds: ReadonlySet<string>): TThread[] {
+  const membersByGroup = new Map<string, TThread[]>();
+  for (const thread of threads) {
+    if (!thread.group || !groupIds.has(thread.group.id)) continue;
+    const members = membersByGroup.get(thread.group.id) ?? [];
+    members.push(thread);
+    membersByGroup.set(thread.group.id, members);
+  }
+  if (membersByGroup.size === 0) return [...threads];
+  const placed: TThread[] = [];
+  for (const thread of threads) {
+    const groupId = thread.group?.id;
+    if (groupId === undefined || !groupIds.has(groupId)) {
+      placed.push(thread);
+      continue;
+    }
+    const members = membersByGroup.get(groupId);
+    if (members !== undefined) placed.push(...members);
+    membersByGroup.delete(groupId);
+  }
+  return placed;
+}
+
 export type SidebarTopStatusKind =
   | "approval"
   | "done"
