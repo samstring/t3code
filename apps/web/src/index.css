@@ -1594,6 +1594,7 @@ html[data-theme-id] [data-chat-header] [data-toolbar-control] {
    keep the base ghost accent. The tooltip trigger's data-slot wins over the
    toggle's when the trigger renders the toggle, so match both. */
 html[data-theme-id] [data-panel-layout-controls] [data-slot="toggle"],
+html[data-theme-id] [data-panel-layout-controls] [data-slot="button"],
 html[data-theme-id] [data-panel-layout-controls] [data-slot="tooltip-trigger"],
 html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="toggle"],
 html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="tooltip-trigger"] {
@@ -1602,6 +1603,7 @@ html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="tooltip-trigg
 }
 
 html[data-theme-id] [data-panel-layout-controls] [data-slot="toggle"]:disabled,
+html[data-theme-id] [data-panel-layout-controls] [data-slot="button"]:disabled,
 html[data-theme-id] [data-panel-layout-controls] [data-slot="tooltip-trigger"]:disabled,
 html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="toggle"]:disabled,
 html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="tooltip-trigger"]:disabled {

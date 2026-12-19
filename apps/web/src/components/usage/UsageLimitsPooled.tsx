@@ -752,6 +752,22 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
   );
 }
 
+function poolLabel(pool: LimitPool): string {
+  if (pool.driver === "acpRegistry") {
+    // ACP Registry instances share one driver; name the pool after its accounts (e.g. Devin).
+    const names = [
+      ...new Set(
+        pool.accounts.flatMap((account) => {
+          const name = account.displayName?.trim();
+          return name ? [name] : [];
+        }),
+      ),
+    ];
+    if (names.length > 0) return names.join(" · ");
+  }
+  return providerClients.get(pool.driver)?.label ?? String(pool.driver);
+}
+
 function PoolSection({
   pool,
   now,
@@ -762,7 +778,7 @@ function PoolSection({
   readonly links: readonly ExternalUsageLink[];
 }) {
   const color = barColor(pool.driver);
-  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+  const label = poolLabel(pool);
   const windows = displayLimitWindows(pool);
   const m = useMessages();
   return (

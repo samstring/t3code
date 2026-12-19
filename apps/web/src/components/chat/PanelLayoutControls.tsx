@@ -1,4 +1,5 @@
 import {
+  MessagesSquare,
   PanelBottomIcon,
   PanelRightIcon,
   SquareMenuIcon,
@@ -13,6 +14,7 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
+import { Button } from "../ui/button";
 import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { Toggle } from "../ui/toggle";
@@ -26,6 +28,10 @@ export interface PanelLayoutControlsProps {
   showThreadPanelControl?: boolean;
   showTerminalControl?: boolean;
   showRightPanelControl?: boolean;
+  showSideChatControl?: boolean;
+  sideChatAvailable?: boolean;
+  sideChatDisabledReason?: string | null;
+  onOpenSideChat?: () => void;
   terminalAvailable: boolean;
   terminalOpen: boolean;
   terminalShortcutLabel: string | null;
@@ -46,6 +52,10 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   showThreadPanelControl = true,
   showTerminalControl = true,
   showRightPanelControl = true,
+  showSideChatControl = false,
+  sideChatAvailable = false,
+  sideChatDisabledReason = null,
+  onOpenSideChat,
   terminalAvailable,
   terminalOpen,
   terminalShortcutLabel,
@@ -100,6 +110,28 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       data-panel-layout-controls
     >
       {showThreadPanelControl ? threadPanelControl : null}
+      {showSideChatControl && onOpenSideChat ? (
+        <SharedTooltipTrigger
+          render={<span className="flex shrink-0" />}
+          label={
+            sideChatAvailable
+              ? gt`Ask a side question in a new side chat`
+              : (sideChatDisabledReason ?? gt`Side chat`)
+          }
+          side="bottom"
+        >
+          <Button
+            className="shrink-0 [-webkit-app-region:no-drag]"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={gt`Side chat`}
+            disabled={!sideChatAvailable}
+            onClick={onOpenSideChat}
+          >
+            <MessagesSquare className="size-4" />
+          </Button>
+        </SharedTooltipTrigger>
+      ) : null}
       {showTerminalControl ? (
         <SharedTooltipTrigger
           render={<span className="flex shrink-0" />}
@@ -218,7 +250,12 @@ export function ThreadPanelHeaderControl(props: PanelLayoutControlsProps) {
       )}
       data-workspace-titlebar-controls
     >
-      <PanelLayoutControls {...props} showTerminalControl={false} showRightPanelControl={false} />
+      <PanelLayoutControls
+        {...props}
+        showTerminalControl={false}
+        showRightPanelControl={false}
+        showSideChatControl={false}
+      />
     </div>
   );
 }

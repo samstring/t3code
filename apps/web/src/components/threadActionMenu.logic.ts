@@ -8,7 +8,6 @@ export type ThreadActionMenuId =
   | "find"
   | "popout"
   | "new-thread-on-branch"
-  | "new-thread-in-group"
   | "turn-into-project"
   | "project-settings"
   | "pin"
@@ -417,14 +416,6 @@ export function buildSidebarThreadMenuItems(
       : []),
   ];
   const organize: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
-    ...(state.grouped
-      ? [
-          {
-            id: "new-thread-in-group" as const,
-            label: resolve(msg("New thread in this group")),
-          },
-        ]
-      : []),
     ...(state.grouped !== undefined
       ? [
           {
