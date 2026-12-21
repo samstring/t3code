@@ -155,6 +155,52 @@ const setup = Effect.gen(function* () {
   };
 });
 
+async function writeDevinSessionsDb(dbPath: string) {
+  await NodeFSP.mkdir(NodePath.dirname(dbPath), { recursive: true });
+  const db = new NodeSqlite.DatabaseSync(dbPath);
+  try {
+    db.exec(`
+      CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        model TEXT NOT NULL,
+        last_activity_at INTEGER NOT NULL
+      );
+      CREATE TABLE message_nodes (
+        row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        node_id INTEGER NOT NULL,
+        chat_message TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(session_id, node_id)
+      );
+    `);
+    db.prepare("INSERT INTO sessions (id, model, last_activity_at) VALUES (?, ?, ?)").run(
+      "devin-session",
+      "swe-2-1-high",
+      1785578400,
+    );
+    db.prepare(
+      "INSERT INTO message_nodes (session_id, node_id, chat_message, created_at) VALUES (?, ?, ?, ?)",
+    ).run(
+      "devin-session",
+      1,
+      JSON.stringify({
+        role: "assistant",
+        content: "x",
+        metadata: {
+          request_id: "devin-request-1",
+          generation_model: "swe-2-1-high",
+          created_at: "2026-08-01T10:00:00Z",
+          metrics: { input_tokens: 11, cache_read_tokens: 90, output_tokens: 7 },
+        },
+      }),
+      1785578400,
+    );
+  } finally {
+    db.close();
+  }
+}
+
 // One Antigravity step with 100 input and 7 output tokens on 2026-08-01T10:00Z.
 const writeAntigravityStep = async (conversations: string) => {
   await NodeFSP.mkdir(conversations, { recursive: true });
@@ -1850,6 +1896,68 @@ describe("UsageService", () => {
         Effect.provide(
           layerService({
             prefix: "usage-service-access-request-test",
+            home,
+            settings,
+          }),
+        ),
+      );
+    }),
+  );
+
+  it.effect("asks for and reads Devin usage only for the Devin ACP registry agent", () =>
+    Effect.gen(function* () {
+      const { settings, home } = yield* setup;
+      yield* Effect.promise(() =>
+        writeDevinSessionsDb(NodePath.join(home, ".local", "share", "devin", "cli", "sessions.db")),
+      );
+      const devinId = ProviderInstanceId.make("acpRegistry_devin");
+      const otherAcpId = ProviderInstanceId.make("acpRegistry_other");
+      const devin = {
+        driver: ProviderDriverKind.make("acpRegistry"),
+        enabled: true,
+        config: { agentId: "devin" },
+      };
+      const otherAcp = {
+        driver: ProviderDriverKind.make("acpRegistry"),
+        enabled: true,
+        config: { agentId: "codebuddy-code" },
+      };
+      yield* Effect.gen(function* () {
+        const settingsService = yield* ServerSettings.ServerSettingsService;
+        const setAcpInstances = (devinInstance: ProviderInstanceConfig) =>
+          Effect.flatMap(settingsService.getSettings, (current) =>
+            settingsService.updateSettings({
+              providerInstances: {
+                ...current.providerInstances,
+                [devinId]: devinInstance,
+                [otherAcpId]: otherAcp,
+              },
+            }),
+          );
+        yield* setAcpInstances(devin);
+        const service = yield* UsageService.make;
+        const asked = yield* service.readSummary(WINDOW);
+        assert.isFalse(asked.buckets.some((bucket) => bucket.provider === "devin"));
+        assert.deepStrictEqual(asked.accessRequests, [
+          {
+            instanceId: devinId,
+            driver: ProviderDriverKind.make("acpRegistry"),
+            provider: "devin",
+            paths: [],
+          },
+        ]);
+
+        yield* setAcpInstances({ ...devin, usageAccess: "allowed" });
+        const allowed = yield* service.readSummary(WINDOW);
+        assert.strictEqual(totalOutputTokens(allowed), 7);
+        assert.isTrue(allowed.buckets.some((bucket) => bucket.provider === "devin"));
+        assert.isTrue(allowed.sources.some((source) => source.fingerprint.provider === "devin"));
+        assert.deepStrictEqual(allowed.accessRequests, []);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerService({
+            prefix: "usage-service-devin-acp-test",
             home,
             settings,
           }),

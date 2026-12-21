@@ -15,10 +15,13 @@ export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
   "antigravity",
   "pi",
   "muse",
+  "devin",
 ];
 
 export function usageProviderKind(driver: string): UsageProviderKind | null {
   if (driver === "claudeAgent") return "claude";
+  // Usage-limit accounts can only come from the Devin reader for ACP Registry today.
+  if (driver === "acpRegistry") return "devin";
   return PROVIDER_ORDER.find((kind) => kind === driver) ?? null;
 }
 
@@ -31,6 +34,7 @@ export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
   antigravity: "Antigravity",
   pi: "Pi",
   muse: "Muse Code",
+  devin: "Devin",
 };
 
 export function useProviderColors(): Record<UsageProviderKind, string> {

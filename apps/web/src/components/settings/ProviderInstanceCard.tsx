@@ -1003,8 +1003,13 @@ export function ProviderInstanceCard({
     onUpdate({ ...instance, enabled: value });
   };
 
+  const acpRegistryAgentId = readConfigString(instance.config, "agentId") ?? undefined;
   const readsUsage = Object.values(PROVIDER_PRESENTATION).some(
-    (presentation) => presentation.driverKind === instance.driver,
+    (presentation) =>
+      presentation.driverKind === instance.driver &&
+      presentation.readsUsage !== false &&
+      (presentation.acpRegistryAgentId === undefined ||
+        presentation.acpRegistryAgentId === acpRegistryAgentId),
   );
   const updateUsageAccess = (allowed: boolean) =>
     onUpdate({ ...instance, usageAccess: allowed ? "allowed" : "denied" });
