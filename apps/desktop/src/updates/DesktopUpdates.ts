@@ -396,9 +396,13 @@ function getAutoUpdateDisabledReason(args: {
   manualInstall: boolean;
   disabledByEnv: boolean;
   hasUpdateFeedConfig: boolean;
+  customBuild: boolean;
 }): string | null {
   if (args.policy.mode === "off") {
     return args.policy.message ?? "Updates are turned off on this machine.";
+  }
+  if (args.customBuild) {
+    return "This custom build is updated manually from source.";
   }
   if (!args.hasUpdateFeedConfig) {
     return "Automatic updates are not available because no update feed is configured.";
@@ -556,6 +560,7 @@ export const make = Effect.gen(function* () {
         manualInstall,
         disabledByEnv: config.disableAutoUpdate,
         hasUpdateFeedConfig,
+        customBuild: isCustomDesktopVersion(environment.appVersion),
       }),
     );
   });

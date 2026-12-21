@@ -60,16 +60,21 @@ describe("DesktopUpdates", () => {
     }),
   );
 
-  it.effect("lets custom builds discover custom prerelease releases", () => {
+  it.effect("leaves custom builds to manual source updates", () => {
     const harness = makeHarness({ appVersion: "0.1.16-custom.2" });
 
     return Effect.scoped(
       Effect.gen(function* () {
         const updates = yield* DesktopUpdates.DesktopUpdates;
+        const desktopState = yield* DesktopState.DesktopState;
         yield* updates.configure;
 
-        assert.deepEqual(harness.updaterChannels(), ["custom"]);
-        assert.deepEqual(harness.allowPrereleaseValues(), [true]);
+        const state = yield* updates.getState;
+        assert.equal(state.status, "disabled");
+        assert.equal(state.message, "This custom build is updated manually from source.");
+        assert.isFalse(yield* Ref.get(desktopState.canInstallUpdates));
+        assert.deepEqual(harness.updaterChannels(), []);
+        assert.deepEqual(harness.allowPrereleaseValues(), []);
       }),
     ).pipe(Effect.provide(harness.layer));
   });

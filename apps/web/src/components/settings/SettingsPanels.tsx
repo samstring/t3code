@@ -45,7 +45,6 @@ import * as Schema from "effect/Schema";
 import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
-import { CustomSourceUpdateSettings } from "./CustomSourceUpdateSettings";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import {
   canCheckForUpdate,
@@ -183,6 +182,8 @@ const QUIT_CONFIRMATION_MODE_LABELS: Record<QuitConfirmationMode, string> = {
 };
 
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+const IS_CUSTOM_BUILD = /^[^-+]+-custom\.\d+$/.test(APP_VERSION);
+
 function AboutVersionSection() {
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -328,6 +329,19 @@ function AboutVersionSection() {
     ) : (
       (disabledReason ?? gt`Current version of the application.`)
     );
+
+  if (IS_CUSTOM_BUILD) {
+    return (
+      <>
+        <SettingsRow
+          id={setting("app-version").id}
+          title={<AboutVersionTitle />}
+          description={gt`Current version of the application.`}
+        />
+        {hasDesktopBridge ? <CliCommandSettingsRow /> : null}
+      </>
+    );
+  }
 
   return (
     <>
@@ -2656,7 +2670,6 @@ export function AboutSettingsPanel() {
             />
           </>
         )}
-        <CustomSourceUpdateSettings />
         <MobileAppSettingsRow />
         {primaryEnvironmentId === null ? null : (
           <SettingsRow

@@ -21,6 +21,7 @@ import { applyLanguage, m, onLocaleChange } from "../i18n/messages.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
+import { isCustomDesktopVersion } from "../updates/updateChannels.ts";
 import { pickCustomFrontend } from "./DesktopFrontendPicker.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 
@@ -264,6 +265,7 @@ export const make = Effect.gen(function* () {
     const mainContentsClick = (command: DesktopWindow.MainWindowContentsCommand) => () => {
       runMenuEffect(command, runMainContentsCommand(command));
     };
+    const showAppUpdateEntries = !isCustomDesktopVersion(environment.appVersion);
     const template: Electron.MenuItemConstructorOptions[] = [];
 
     if (environment.platform === "darwin") {
@@ -271,10 +273,14 @@ export const make = Effect.gen(function* () {
         label: environment.displayName,
         submenu: [
           { role: "about", label: m(msg`About ${{ appName: environment.displayName }}`) },
-          {
-            label: m(msg("Check for Updates...")),
-            click: checkForUpdatesClick,
-          },
+          ...(showAppUpdateEntries
+            ? [
+                {
+                  label: m(msg("Check for Updates...")),
+                  click: checkForUpdatesClick,
+                },
+              ]
+            : []),
           { type: "separator" },
           {
             label: m(msg("Settings...")),
@@ -469,16 +475,20 @@ export const make = Effect.gen(function* () {
             : []),
         ],
       },
-      {
-        role: "help",
-        label: m(msg({ context: "menu bar title" })`Help`),
-        submenu: [
-          {
-            label: m(msg("Check for Updates...")),
-            click: checkForUpdatesClick,
-          },
-        ],
-      },
+      ...(showAppUpdateEntries
+        ? [
+            {
+              role: "help" as const,
+              label: m(msg({ context: "menu bar title" })`Help`),
+              submenu: [
+                {
+                  label: m(msg("Check for Updates...")),
+                  click: checkForUpdatesClick,
+                },
+              ],
+            },
+          ]
+        : []),
     );
 
     yield* electronMenu.setApplicationMenu(template);
