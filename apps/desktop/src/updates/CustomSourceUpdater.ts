@@ -362,39 +362,40 @@ const make = Effect.gen(function* () {
     events.emit("download-progress", { percent });
   };
 
-  const checkForUpdates = Effect.tryPromise({
-    try: async () => {
-      events.emit("checking-for-update");
-      ensureCommand("git", env, gitInstallHint);
-      const paths = currentPaths();
-      const repositoryUrl = configuredRepositoryUrl;
-      ensureDirectory(paths.logsDir);
-      const output = await runProcess({
-        command: "git",
-        args: ["ls-remote", "--tags", repositoryUrl, "refs/tags/v*-custom.*"],
-        env,
-        logPath: NodePath.join(paths.logsDir, "check.log"),
-      });
-      const newestTag = newestCustomTag(parseCustomTagsFromLsRemote(output));
-      if (newestTag !== null && compareSemverVersions(newestTag.slice(1), currentVersion) > 0) {
-        pendingTag = newestTag;
-        events.emit("update-available", {
-          version: newestTag.slice(1),
-          releaseName: `T3 Code(Custom) ${newestTag.slice(1)}`,
-          releaseNotes: [],
+  const checkForUpdates = () =>
+    Effect.tryPromise({
+      try: async () => {
+        events.emit("checking-for-update");
+        ensureCommand("git", env, gitInstallHint);
+        const paths = currentPaths();
+        const repositoryUrl = configuredRepositoryUrl;
+        ensureDirectory(paths.logsDir);
+        const output = await runProcess({
+          command: "git",
+          args: ["ls-remote", "--tags", repositoryUrl, "refs/tags/v*-custom.*"],
+          env,
+          logPath: NodePath.join(paths.logsDir, "check.log"),
         });
-      } else {
-        pendingTag = null;
-        events.emit("update-not-available");
-      }
-    },
-    catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
-  }).pipe(
-    Effect.catch((error) => {
-      events.emit("error", error.cause);
-      return Effect.fail(error);
-    }),
-  );
+        const newestTag = newestCustomTag(parseCustomTagsFromLsRemote(output));
+        if (newestTag !== null && compareSemverVersions(newestTag.slice(1), currentVersion) > 0) {
+          pendingTag = newestTag;
+          events.emit("update-available", {
+            version: newestTag.slice(1),
+            releaseName: `T3 Code(Custom) ${newestTag.slice(1)}`,
+            releaseNotes: [],
+          });
+        } else {
+          pendingTag = null;
+          events.emit("update-not-available");
+        }
+      },
+      catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
+    }).pipe(
+      Effect.catch((error) => {
+        events.emit("error", error.cause);
+        return Effect.fail(error);
+      }),
+    );
 
   const prepareRepository = async (
     tag: string,
@@ -725,6 +726,7 @@ const make = Effect.gen(function* () {
       }),
     checkForUpdates,
     downloadUpdate,
+    prepareInstall: Effect.void,
     quitAndInstall: (options) => quitAndInstall(options),
     on: Effect.fn("CustomSourceUpdater.on")(function (eventName, listener) {
       const untypedListener = listener as unknown as (...args: Array<unknown>) => void;
